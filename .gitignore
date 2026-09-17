@@ -1,0 +1,25 @@
+# Dependências
+node_modules/
+
+# Variáveis de ambiente
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+npm-debug.log*
+
+# Expo / React Native
+.expo/
+expo-env.d.ts
+dist/
+web-build/
+
+# Build
+build/
+out/
+
+# OS
+.DS_Store
+Thumbs.db
