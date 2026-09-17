@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "valimais-tcc",
+    "slug": "valimais-tcc",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/logo_comprida.png",
+    "scheme": "valimaistcc",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "icon": "./assets/expo.icon"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/images/logo_comprida.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "output": "static",
+      "favicon": "./assets/images/logo_comprida.png"
+    },
+    "plugins": [
+      "expo-router"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}
