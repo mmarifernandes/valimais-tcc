@@ -1,24 +1,12 @@
-import { useFonts, Roboto_400Regular, Roboto_700Bold } from '@expo-google-fonts/roboto';
+
 import { COLORS } from '@/constants/theme';
 import { useRouter } from 'expo-router';
-import { View, Text, Image, TouchableOpacity, StyleSheet, StatusBar, ActivityIndicator, } from 'react-native';
+import { View, Text, Image, TouchableOpacity, StyleSheet, StatusBar } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function WelcomeScreen() {
   const router = useRouter();
 
-  const [fontsLoaded] = useFonts({
-    Roboto_400Regular,
-    Roboto_700Bold,
-  });
-
-  if (!fontsLoaded) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={COLORS.green} />
-      </View>
-    );
-  }
 
   return (
     <SafeAreaView style={styles.container}>

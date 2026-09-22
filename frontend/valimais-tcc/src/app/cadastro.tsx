@@ -1,7 +1,7 @@
-import { useFonts, Roboto_400Regular, Roboto_700Bold } from '@expo-google-fonts/roboto';
+
 import { COLORS } from '@/constants/theme';
 import { useRouter } from 'expo-router';
-import { View, Text, Image, TouchableOpacity, StyleSheet, StatusBar, ActivityIndicator, TextInput, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { View, Text, Image, TouchableOpacity, StyleSheet, StatusBar, TextInput, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState } from 'react';
 
@@ -11,18 +11,6 @@ export default function CadastroScreen() {
     const [email, setEmail] = useState('');
     const [senha, setSenha] = useState('');
 
-    const [fontsLoaded] = useFonts({
-        Roboto_400Regular,
-        Roboto_700Bold,
-    });
-
-    if (!fontsLoaded) {
-        return (
-            <View style={styles.loadingContainer}>
-                <ActivityIndicator size="large" color={COLORS.green} />
-            </View>
-        );
-    }
 
     return (
         <SafeAreaView style={styles.safeArea}>
@@ -98,9 +86,7 @@ export default function CadastroScreen() {
                     <TouchableOpacity
                         style={styles.button}
                         activeOpacity={0.85}
-                        onPress={() => {
-                            // navegar após cadastro
-                        }}
+                        onPress={() => router.push('/home')}
                     >
                         <Text style={styles.buttonText}>Entrar</Text>
                     </TouchableOpacity>
