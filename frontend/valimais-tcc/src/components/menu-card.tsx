@@ -30,10 +30,12 @@ export function MenuCard({ iconName, title, description, onPress, style }: MenuC
 const styles = StyleSheet.create({
   card: {
     backgroundColor: COLORS.surface,
+    borderColor: COLORS.lightGray,
+    borderWidth: 0.5,
     borderRadius: 12,
     padding: 14,
     flex: 1,
-    shadowColor: '#000',
+    shadowColor: '#00000070',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.07,
     shadowRadius: 4,

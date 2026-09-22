@@ -1,25 +1,383 @@
-import { View, Text, StyleSheet } from 'react-native';
+import { useState } from 'react';
+import {
+  View, Text, ScrollView, TouchableOpacity,
+  StyleSheet, StatusBar, Modal, TextInput, Alert,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS } from '@/constants/theme';
 import { Header } from '@/components/header';
 import { NavBar } from '@/components/navbar';
+import { ShoppingItem } from '@/components/shopping-item';
+import { ShoppingCard } from '@/components/shopping-card';
+
+// dados iniciais mockados
+const MOCK_ITEMS: ShoppingItem[] = [
+  { id: '1', name: 'Leite em pó', quantity: 2 },
+  { id: '2', name: 'Refrigerante', quantity: 2 },
+  { id: '3', name: 'Morango', quantity: 2 },
+];
 
 export default function ListaScreen() {
+  const [items, setItems] = useState<ShoppingItem[]>(MOCK_ITEMS);
+  const [modalVisible, setModalVisible] = useState(false);
+  const [newItemName, setNewItemName] = useState('');
+  const [newItemQty, setNewItemQty] = useState('1');
+  const [newItemObs, setNewItemObs] = useState('');
+
+  // remove um item da lista
+  function handleRemoveItem(id: string) {
+    setItems(prev => prev.filter(item => item.id !== id));
+  }
+
+  // adiciona um novo item na lista
+  function handleAddItem() {
+    if (!newItemName.trim()) {
+      Alert.alert('Atenção', 'Informe o nome do produto.');
+      return;
+    }
+
+    const qty = parseInt(newItemQty, 10);
+    const validQty = isNaN(qty) || qty <= 0 ? 1 : qty;
+
+    const newItem: ShoppingItem = {
+      id: Date.now().toString(),
+      name: newItemName.trim(),
+      quantity: validQty,
+      observation: newItemObs.trim() ? newItemObs.trim() : undefined,
+    };
+
+    setItems(prev => [...prev, newItem]);
+    setNewItemName('');
+    setNewItemQty('1');
+    setNewItemObs('');
+    setModalVisible(false);
+  }
+
+  // apaga todos os itens da lista
+  function handleClearList() {
+    if (items.length === 0) return;
+
+    Alert.alert(
+      'Limpar Lista',
+      'Deseja apagar todos os itens da lista de compras?',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Apagar',
+          style: 'destructive',
+          onPress: () => setItems([]),
+        },
+      ]
+    );
+  }
+
+  // salva a lista
+  function handleSaveList() {
+    Alert.alert('Sucesso', 'Lista de compras salva com sucesso!');
+  }
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
       <Header userName="SeuNome" />
-      <View style={styles.center}>
-        <Text style={styles.text}>Lista de Compras</Text>
-        <Text style={styles.sub}>Em breve...</Text>
-      </View>
+
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* título e subtítulo */}
+        <Text style={styles.title}>Lista de Compras</Text>
+        <Text style={styles.subtitle}>Lorem ipsum dolor sit amet</Text>
+
+        {/* botão adicionar */}
+        <TouchableOpacity
+          style={styles.addBtn}
+          onPress={() => setModalVisible(true)}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.addBtnText}>Adicionar</Text>
+          <MaterialCommunityIcons name="plus" size={20} color={COLORS.white} />
+        </TouchableOpacity>
+
+        {/* bloco de notas com os produtos */}
+        <ShoppingCard items={items} onRemove={handleRemoveItem} minLines={11} />
+
+        {/* botões de ação na parte inferior */}
+        <View style={styles.actionRow}>
+          <TouchableOpacity
+            style={styles.deleteBtn}
+            onPress={handleClearList}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.actionBtnText}>Apagar</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.saveBtn}
+            onPress={handleSaveList}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.actionBtnText}>Salvar</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+
+      {/* modal para adicionar produto */}
+      <Modal
+        visible={modalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          setNewItemName('');
+          setNewItemQty('1');
+          setNewItemObs('');
+          setModalVisible(false);
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Adicionar Produto</Text>
+              <TouchableOpacity
+                onPress={() => {
+                  setNewItemName('');
+                  setNewItemQty('1');
+                  setNewItemObs('');
+                  setModalVisible(false);
+                }}
+              >
+                <MaterialCommunityIcons name="close" size={22} color={COLORS.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.inputLabel}>Nome do produto</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Ex: Arroz"
+              placeholderTextColor={COLORS.textSecondary}
+              value={newItemName}
+              onChangeText={setNewItemName}
+              autoFocus
+            />
+
+            <Text style={styles.inputLabel}>Quantidade</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="1"
+              placeholderTextColor={COLORS.textSecondary}
+              keyboardType="numeric"
+              value={newItemQty}
+              onChangeText={setNewItemQty}
+            />
+
+            <Text style={styles.inputLabel}>Observação (opcional)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Ex: Marca específica, detalhes..."
+              placeholderTextColor={COLORS.textSecondary}
+              value={newItemObs}
+              onChangeText={setNewItemObs}
+            />
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={styles.cancelModalBtn}
+                onPress={() => {
+                  setNewItemName('');
+                  setNewItemQty('1');
+                  setNewItemObs('');
+                  setModalVisible(false);
+                }}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.cancelModalText}>Cancelar</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.confirmModalBtn}
+                onPress={handleAddItem}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.confirmModalText}>Adicionar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       <NavBar />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: COLORS.background },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  text: { fontFamily: 'Roboto_700Bold', fontSize: 24, color: COLORS.black },
-  sub: { fontFamily: 'Roboto_400Regular', fontSize: 14, color: COLORS.textSecondary, marginTop: 8 },
+  safeArea: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  scroll: {
+    flex: 1,
+  },
+  content: {
+    paddingHorizontal: 16,
+    paddingBottom: 24,
+  },
+
+  // cabeçalho
+  title: {
+    fontFamily: 'Roboto_700Bold',
+    fontSize: 28,
+    color: COLORS.black,
+    marginTop: 8,
+  },
+  subtitle: {
+    fontFamily: 'Roboto_400Regular',
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    marginBottom: 14,
+  },
+
+  // botão adicionar
+  addBtn: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.green,
+    borderRadius: 14,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginBottom: 16,
+    shadowColor: COLORS.green,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  addBtnText: {
+    fontFamily: 'Roboto_700Bold',
+    fontSize: 15,
+    color: COLORS.white,
+  },
+
+  // botões de ação
+  actionRow: {
+    flexDirection: 'row',
+    gap: 14,
+    marginBottom: 10,
+  },
+  deleteBtn: {
+    flex: 1,
+    backgroundColor: COLORS.red,
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: COLORS.red,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  saveBtn: {
+    flex: 1,
+    backgroundColor: COLORS.green,
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: COLORS.green,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  actionBtnText: {
+    fontFamily: 'Roboto_700Bold',
+    fontSize: 15,
+    color: COLORS.white,
+  },
+
+  // modal
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  modalContent: {
+    width: '100%',
+    backgroundColor: COLORS.white,
+    borderRadius: 16,
+    padding: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    elevation: 8,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  modalTitle: {
+    fontFamily: 'Roboto_700Bold',
+    fontSize: 18,
+    color: COLORS.black,
+  },
+  inputLabel: {
+    fontFamily: 'Roboto_700Bold',
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    marginBottom: 6,
+    marginTop: 6,
+  },
+  input: {
+    backgroundColor: COLORS.background,
+    borderRadius: 10,
+    borderWidth: 0.5,
+    borderColor: COLORS.lightGray,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontFamily: 'Roboto_400Regular',
+    fontSize: 14,
+    color: COLORS.black,
+    marginBottom: 10,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 14,
+  },
+  cancelModalBtn: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelModalText: {
+    fontFamily: 'Roboto_700Bold',
+    fontSize: 14,
+    color: COLORS.textSecondary,
+  },
+  confirmModalBtn: {
+    flex: 1,
+    backgroundColor: COLORS.green,
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confirmModalText: {
+    fontFamily: 'Roboto_700Bold',
+    fontSize: 14,
+    color: COLORS.white,
+  },
 });

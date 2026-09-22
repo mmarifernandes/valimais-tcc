@@ -1,7 +1,7 @@
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, StatusBar } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { COLORS } from '@/constants/theme';
+import { COLORS, getCategoryIcon } from '@/constants/theme';
 import { Header } from '@/components/header';
 import { NavBar } from '@/components/navbar';
 import { MenuCard } from '@/components/menu-card';
@@ -17,10 +17,10 @@ const PRODUTOS_EXP = [
 ];
 
 const DASH_STATUS = [
-    { iconName: 'leaf', label: 'Hortifrutti', value: '12 itens' },
-    { iconName: 'cheese', label: 'Laticínios', value: '5 itens' },
-    { iconName: 'cart', label: 'Mercearia', value: '28 itens' },
-    { iconName: 'snowflake', label: 'Congelados', value: '10 itens' },
+    { iconName: getCategoryIcon('Hortifrúti'), label: 'Hortifrutti', value: '12 itens' },
+    { iconName: getCategoryIcon('Laticínios'), label: 'Laticínios', value: '5 itens' },
+    { iconName: getCategoryIcon('Mercearia'), label: 'Mercearia', value: '28 itens' },
+    { iconName: getCategoryIcon('Congelados'), label: 'Congelados', value: '10 itens' },
 ];
 
 export default function HomeScreen() {
@@ -223,6 +223,9 @@ const styles = StyleSheet.create({
         borderRadius: 16,
         padding: 14,
         gap: 12,
+        borderColor: '#D7E9C4',
+        borderWidth: 0.5,
+        height: 250,
     },
     dashboardHeader: {
         flexDirection: 'row',
@@ -259,6 +262,10 @@ const styles = StyleSheet.create({
     totalBlock: {
         justifyContent: 'center',
         minWidth: 90,
+        backgroundColor: '#d4e9c3ff',
+        borderRadius: 12,
+        padding: 10,
+        height: "100%",
     },
     totalLabel: {
         fontFamily: 'Roboto_400Regular',

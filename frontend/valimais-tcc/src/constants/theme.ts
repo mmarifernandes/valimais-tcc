@@ -26,19 +26,43 @@ export const Colors = {
 
 
 export const COLORS = {
-  green: '#4AAD0E',       // verde principal
-  yellow: '#FDBE08',      // amarelo/dourado
-  red: '#DC1B23',         // vermelho (botão primário)
-  white: '#FEFDFD',       // branco
-  black: '#000000',       // preto
-  lightGray: '#D2D2D2',   // cinza claro (bordas)
-  brown: '#482A1C',       // marrom
-  background: '#F5F5F5',  // fundo das telas
-  surface: '#FFFFFF',     // fundo de cards
-  textPrimary: '#000000', // texto principal
-  textSecondary: '#444444', // texto secundário
-  textOnColor: '#FEFDFD', // texto sobre fundo colorido
+  green: '#4AAD0E',          // verde principal
+  greenLight: '#E8F5DE',     // verde claro (fundo suave)
+  yellow: '#FDBE08',         // amarelo/dourado
+  yellowLight: '#FFF8DC',    // amarelo claro (fundo suave)
+  red: '#DC1B23',            // vermelho (botão primário)
+  redLight: '#FDECEA',       // vermelho claro (fundo suave)
+  white: '#FEFDFD',          // branco
+  black: '#000000',          // preto
+  lightGray: '#D2D2D2',      // cinza claro (bordas)
+  brown: '#482A1C',          // marrom
+  background: '#F5F5F5',     // fundo das telas
+  surface: '#FFFFFF',        // fundo de cards
+  cream: '#FFFDF0',          // fundo estilo bloco de notas
+  creamBorder: '#F6E8CA',    // bordas e linhas do bloco de notas
+  textPrimary: '#000000',    // texto principal
+  textSecondary: '#444444',  // texto secundário
+  textOnColor: '#FEFDFD',    // texto sobre fundo colorido
 } as const;
+
+// ícones padrão para cada categoria de produtos
+export const CATEGORY_ICONS = {
+  hortifrúti: 'fruit-cherries',
+  hortifrutti: 'fruit-cherries',
+  laticínios: 'cheese',
+  laticinios: 'cheese',
+  mercearia: 'cart',
+  congelados: 'snowflake',
+  bebidas: 'cup',
+  carnes: 'food-steak',
+  padaria: 'baguette',
+} as const;
+
+export function getCategoryIcon(category?: string): string {
+  if (!category) return 'tag-outline';
+  const key = category.toLowerCase().trim() as keyof typeof CATEGORY_ICONS;
+  return CATEGORY_ICONS[key] || 'tag-outline';
+}
 
 export type ColorKey = keyof typeof COLORS;
 
