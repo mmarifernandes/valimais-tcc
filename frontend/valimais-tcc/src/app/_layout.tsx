@@ -29,8 +29,11 @@ export default function RootLayout() {
       <Stack.Screen name="home" />
       <Stack.Screen name="dashboard" />
       <Stack.Screen name="receitas" />
+      <Stack.Screen name="receita-gerada" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="lista" />
       <Stack.Screen name="despensa" />
+      <Stack.Screen name="produto-detalhe" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="produto-form" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="scanner" options={{ animation: 'slide_from_bottom' }} />
     </Stack>
   );

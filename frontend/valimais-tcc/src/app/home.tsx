@@ -10,10 +10,10 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 // dados mockados para o frontend
 const PRODUTOS_EXP = [
-    { name: 'Leite UHT Integral', date: '10/01/2026' },
-    { name: 'Ovo 12 unid.', date: '10/01/2026' },
-    { name: 'Banana', date: '10/01/2026' },
-    { name: 'Bolo de Chocolate', date: '10/01/2026' },
+    { id: 'h1', name: 'Leite UHT Integral', date: '10/01/2026', category: 'Laticínios', imageUrl: 'https://images.unsplash.com/photo-1550583724-b2692b85b150?w=200&q=80' },
+    { id: 'h2', name: 'Ovo 12 unid.', date: '10/01/2026', category: 'Mercearia', imageUrl: 'https://images.unsplash.com/photo-1587486913049-53fc88980cfc?w=200&q=80' },
+    { id: 'h3', name: 'Banana', date: '10/01/2026', category: 'Hortifrúti', imageUrl: 'https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?w=200&q=80' },
+    { id: 'h4', name: 'Bolo de Chocolate', date: '10/01/2026', category: 'Mercearia', imageUrl: '' },
 ];
 
 const DASH_STATUS = [
@@ -49,10 +49,27 @@ export default function HomeScreen() {
                     />
                     <Text style={styles.expiringTitle}>Produtos próximos ao vencimento</Text>
                     {PRODUTOS_EXP.map((product, index) => (
-                        <View key={index} style={styles.expiringRow}>
+                        <TouchableOpacity
+                            key={index}
+                            style={styles.expiringRow}
+                            activeOpacity={0.75}
+                            onPress={() => router.push({
+                                pathname: '/produto-detalhe',
+                                params: {
+                                    id: product.id,
+                                    name: product.name,
+                                    category: product.category,
+                                    quantity: '1',
+                                    unit: 'unidade',
+                                    validade: product.date,
+                                    status: 'expira_breve',
+                                    imageUrl: product.imageUrl ?? '',
+                                },
+                            })}
+                        >
                             <Text style={styles.expiringName}>{product.name}</Text>
                             <Text style={styles.expiringDate}>{product.date}</Text>
-                        </View>
+                        </TouchableOpacity>
                     ))}
                     <TouchableOpacity style={styles.verMaisBtn} activeOpacity={0.8}>
                         <Text style={styles.verMaisText}>Ver mais</Text>

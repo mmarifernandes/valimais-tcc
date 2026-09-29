@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity,
-  StyleSheet, StatusBar, TextInput,
+  StyleSheet, StatusBar, TextInput, Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS } from '@/constants/theme';
 import { Header } from '@/components/header';
 import { NavBar } from '@/components/navbar';
+import { PageHeader } from '@/components/page-header';
 import { ProductCard, Product, ProductStatus } from '@/components/product-card';
 
 // dados mockados
@@ -65,8 +67,10 @@ const MOCK_PRODUTOS: Product[] = [
 ];
 
 export default function DespensaScreen() {
+  const router = useRouter();
   const [products, setProducts] = useState<Product[]>(MOCK_PRODUTOS);
   const [search, setSearch] = useState('');
+  const [addModalVisible, setAddModalVisible] = useState(false);
 
   const filtered = products.filter(p =>
     p.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -89,6 +93,7 @@ export default function DespensaScreen() {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
       <Header userName="SeuNome" />
+      <PageHeader title="Despensa" />
 
       <ScrollView
         style={styles.scroll}
@@ -118,7 +123,11 @@ export default function DespensaScreen() {
         </View>
 
         {/* botão adicionar */}
-        <TouchableOpacity style={styles.addBtn} activeOpacity={0.85}>
+        <TouchableOpacity
+          style={styles.addBtn}
+          activeOpacity={0.85}
+          onPress={() => setAddModalVisible(true)}
+        >
           <MaterialCommunityIcons name="plus" size={20} color={COLORS.white} />
           <Text style={styles.addBtnText}>Adicionar Produto</Text>
         </TouchableOpacity>
@@ -168,6 +177,79 @@ export default function DespensaScreen() {
       </ScrollView>
 
       <NavBar />
+
+      {/* modal: adicionar produto */}
+      <Modal
+        visible={addModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setAddModalVisible(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setAddModalVisible(false)}
+        >
+          <TouchableOpacity style={styles.modalCard} activeOpacity={1}>
+            {/* header do modal */}
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Adicionar Produto</Text>
+              <TouchableOpacity onPress={() => setAddModalVisible(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <MaterialCommunityIcons name="close" size={20} color={COLORS.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.modalSubtitle}>
+              Como você gostaria de adicionar um novo produto à sua despensa?
+            </Text>
+
+            {/* opção: scanner */}
+            <TouchableOpacity
+              style={styles.modalOption}
+              activeOpacity={0.8}
+              onPress={() => {
+                setAddModalVisible(false);
+                router.push('/scanner');
+              }}
+            >
+              <View style={[styles.modalIconBox, { backgroundColor: COLORS.yellowLight }]}>
+                <MaterialCommunityIcons name="barcode-scan" size={26} color={COLORS.yellow} />
+              </View>
+              <View style={styles.modalOptionText}>
+                <Text style={styles.modalOptionTitle}>Escanear Código de Barras</Text>
+                <Text style={styles.modalOptionDesc}>Usar a câmera para adicionar rapidamente.</Text>
+              </View>
+            </TouchableOpacity>
+
+            {/* opção: manual */}
+            <TouchableOpacity
+              style={styles.modalOption}
+              activeOpacity={0.8}
+              onPress={() => {
+                setAddModalVisible(false);
+                router.push({ pathname: '/produto-form', params: { mode: 'cadastrar' } });
+              }}
+            >
+              <View style={[styles.modalIconBox, { backgroundColor: COLORS.background }]}>
+                <MaterialCommunityIcons name="clipboard-edit-outline" size={26} color={COLORS.textSecondary} />
+              </View>
+              <View style={styles.modalOptionText}>
+                <Text style={styles.modalOptionTitle}>Cadastro Manual</Text>
+                <Text style={styles.modalOptionDesc}>Preencher os dados do produto.</Text>
+              </View>
+            </TouchableOpacity>
+
+            {/* botão cancelar */}
+            <TouchableOpacity
+              style={styles.modalCancelBtn}
+              onPress={() => setAddModalVisible(false)}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.modalCancelText}>Cancelar</Text>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -307,5 +389,79 @@ const styles = StyleSheet.create({
     fontFamily: 'Roboto_400Regular',
     fontSize: 14,
     color: COLORS.textSecondary,
+  },
+
+  // modal adicionar produto
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  modalCard: {
+    width: '100%',
+    backgroundColor: COLORS.white,
+    borderRadius: 20,
+    padding: 20,
+    gap: 14,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  modalTitle: {
+    fontFamily: 'Roboto_700Bold',
+    fontSize: 17,
+    color: COLORS.black,
+  },
+  modalSubtitle: {
+    fontFamily: 'Roboto_400Regular',
+    fontSize: 13,
+    color: COLORS.textSecondary,
+    lineHeight: 19,
+  },
+  modalOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 10,
+    borderBottomWidth: 0.5,
+    borderBottomColor: COLORS.lightGray,
+  },
+  modalIconBox: {
+    width: 50,
+    height: 50,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalOptionText: {
+    flex: 1,
+    gap: 3,
+  },
+  modalOptionTitle: {
+    fontFamily: 'Roboto_700Bold',
+    fontSize: 14,
+    color: COLORS.black,
+  },
+  modalOptionDesc: {
+    fontFamily: 'Roboto_400Regular',
+    fontSize: 12,
+    color: COLORS.textSecondary,
+  },
+  modalCancelBtn: {
+    alignSelf: 'flex-end',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    backgroundColor: COLORS.red,
+    borderRadius: 20,
+    marginTop: 4,
+  },
+  modalCancelText: {
+    fontFamily: 'Roboto_700Bold',
+    fontSize: 13,
+    color: COLORS.white,
   },
 });

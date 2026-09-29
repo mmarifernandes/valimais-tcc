@@ -10,6 +10,7 @@ import { Header } from '@/components/header';
 import { NavBar } from '@/components/navbar';
 import { ShoppingItem } from '@/components/shopping-item';
 import { ShoppingCard } from '@/components/shopping-card';
+import { PageHeader } from '@/components/page-header';
 
 // dados iniciais mockados
 const MOCK_ITEMS: ShoppingItem[] = [
@@ -81,6 +82,7 @@ export default function ListaScreen() {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
       <Header userName="SeuNome" />
+      <PageHeader title="Lista de Compras" />
 
       <ScrollView
         style={styles.scroll}

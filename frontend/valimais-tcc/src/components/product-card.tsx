@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Image } from 'react-native';
+import { useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS, getCategoryIcon } from '@/constants/theme';
 
@@ -33,49 +34,76 @@ const STATUS_CONFIG: Record<ProductStatus, { label: string; bg: string; text: st
 
 export function ProductCard({ product, onMarkAs, onDelete }: ProductCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const router = useRouter();
   const status = STATUS_CONFIG[product.status];
   const categoryIcon = product.categoryIcon || getCategoryIcon(product.category);
 
+  function navigateToDetail() {
+    router.push({
+      pathname: '/produto-detalhe',
+      params: {
+        id: product.id,
+        name: product.name,
+        brand: (product as any).brand ?? '',
+        category: product.category ?? '',
+        quantity: String(product.quantity),
+        unit: product.unit,
+        validade: product.validade,
+        status: product.status,
+        imageUrl: product.imageUrl ?? '',
+        ingredients: ((product as any).ingredients as string[] | undefined)?.join(',') ?? '',
+        allergens: ((product as any).allergens as string[] | undefined)?.join(',') ?? '',
+      },
+    });
+  }
+
   return (
     <View style={styles.card}>
-      {/* imagem ou ícone do produto */}
-      <View style={styles.imageBox}>
-        {product.imageUrl ? (
-          <Image
-            source={{ uri: product.imageUrl }}
-            style={styles.image}
-            resizeMode="cover"
-          />
-        ) : (
-          <MaterialCommunityIcons name="food-apple" size={36} color={COLORS.green} />
-        )}
-      </View>
-
-      {/* informações */}
-      <View style={styles.info}>
-        <View style={styles.categoryRow}>
-          <Text style={styles.name}>{product.name}</Text>
-          {product.category ? (
-            <View style={styles.categoryRow}>
-              <MaterialCommunityIcons
-                name={categoryIcon as any}
-                size={13}
-                color={COLORS.green}
-              />
-              <Text style={styles.detail}>{product.category}</Text>
-            </View>
-          ) : null}
+      <TouchableOpacity
+        style={styles.cardPressable}
+        onPress={navigateToDetail}
+        activeOpacity={0.75}
+      >
+        {/* imagem ou ícone do produto */}
+        <View style={styles.imageBox}>
+          {product.imageUrl ? (
+            <Image
+              source={{ uri: product.imageUrl }}
+              style={styles.image}
+              resizeMode="cover"
+            />
+          ) : (
+            <MaterialCommunityIcons name="food-apple" size={36} color={COLORS.green} />
+          )}
         </View>
-        <Text style={styles.detail}>Qtd: {product.quantity} {product.unit}</Text>
-        <Text style={styles.detail}>Validade: {product.validade}</Text>
-      </View>
 
-      {/* badge de status */}
-      <View style={[styles.badge, { backgroundColor: status.bg }]}>
-        <Text style={[styles.badgeText, { color: status.text }]}>{status.label}</Text>
-      </View>
+        {/* informações */}
+        <View style={styles.info}>
+          <View style={styles.categoryRow}>
+            <Text style={styles.name}>{product.name}</Text>
+            {product.category ? (
+              <View style={styles.categoryRow}>
+                <MaterialCommunityIcons
+                  name={categoryIcon as any}
+                  size={13}
+                  color={COLORS.green}
+                />
+                <Text style={styles.detail}>{product.category}</Text>
+              </View>
+            ) : null}
+          </View>
+          <Text style={styles.detail}>Qtd: {product.quantity} {product.unit}</Text>
+          <Text style={styles.detail}>Validade: {product.validade}</Text>
+        </View>
 
-      {/* três pontos */}
+        {/* badge de status */}
+        <View style={[styles.badge, { backgroundColor: status.bg }]}>
+          <Text style={[styles.badgeText, { color: status.text }]}>{status.label}</Text>
+        </View>
+
+      </TouchableOpacity>
+
+      {/* três pontos  */}
       <TouchableOpacity style={styles.menuBtn} onPress={() => setMenuOpen(!menuOpen)} activeOpacity={0.7}>
         <MaterialCommunityIcons name="dots-vertical" size={20} color={COLORS.textSecondary} />
       </TouchableOpacity>
@@ -116,9 +144,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: COLORS.surface,
     borderRadius: 12,
-    padding: 12,
     borderWidth: 0.5,
     borderColor: COLORS.lightGray,
+    overflow: 'hidden',
+  },
+  cardPressable: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
     gap: 10,
   },
   imageBox: {
