@@ -92,7 +92,7 @@ export default function DespensaScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
-      <Header userName="SeuNome" />
+      <Header />
       <PageHeader title="Despensa" />
 
       <ScrollView

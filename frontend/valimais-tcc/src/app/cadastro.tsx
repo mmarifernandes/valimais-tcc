@@ -1,16 +1,37 @@
 
 import { COLORS } from '@/constants/theme';
 import { useRouter } from 'expo-router';
-import { View, Text, Image, TouchableOpacity, StyleSheet, StatusBar, TextInput, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { View, Text, Image, TouchableOpacity, StyleSheet, StatusBar, TextInput, KeyboardAvoidingView, Platform, ScrollView, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState } from 'react';
+import { Cadastro } from '@/services/api';
+import { salvarToken, salvarUsuario } from '@/services/storage';
 
 export default function CadastroScreen() {
     const router = useRouter();
     const [nome, setNome] = useState('');
     const [email, setEmail] = useState('');
     const [senha, setSenha] = useState('');
+    const [loading, setLoading] = useState(false);
 
+    async function handleCadastro() {
+        if (!nome.trim() || !email.trim() || !senha.trim()) {
+            Alert.alert('Atenção', 'Preencha todos os campos.');
+            return;
+        }
+
+        setLoading(true);
+        try {
+            const data = await Cadastro(nome.trim(), email.trim(), senha);
+            await salvarToken(data.token);
+            await salvarUsuario(data.usuario);
+            router.replace('/home');
+        } catch (error: any) {
+            Alert.alert('Erro', error.message || 'Não foi possível realizar o cadastro.');
+        } finally {
+            setLoading(false);
+        }
+    }
 
     return (
         <SafeAreaView style={styles.safeArea}>
@@ -82,13 +103,22 @@ export default function CadastroScreen() {
                         </View>
                     </View>
 
-                    {/* botão entrar */}
+                    {/* link para login */}
+                    <TouchableOpacity onPress={() => router.push('/login')} style={styles.loginLink}>
+                        <Text style={styles.loginLinkText}>Já tem uma conta? <Text style={styles.loginLinkBold}>Entrar</Text></Text>
+                    </TouchableOpacity>
+
+                    {/* botão cadastrar */}
                     <TouchableOpacity
-                        style={styles.button}
+                        style={[styles.button, loading && styles.buttonDisabled]}
                         activeOpacity={0.85}
-                        onPress={() => router.push('/home')}
+                        onPress={handleCadastro}
+                        disabled={loading}
                     >
-                        <Text style={styles.buttonText}>Entrar</Text>
+                        {loading
+                            ? <ActivityIndicator color={COLORS.white} />
+                            : <Text style={styles.buttonText}>Cadastrar</Text>
+                        }
                     </TouchableOpacity>
                 </ScrollView>
             </KeyboardAvoidingView>
@@ -97,12 +127,6 @@ export default function CadastroScreen() {
 }
 
 const styles = StyleSheet.create({
-    loadingContainer: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: COLORS.background,
-    },
     safeArea: {
         flex: 1,
         backgroundColor: COLORS.background,
@@ -137,7 +161,7 @@ const styles = StyleSheet.create({
     },
     form: {
         gap: 20,
-        marginBottom: 40,
+        marginBottom: 16,
     },
     inputGroup: {
         gap: 6,
@@ -158,6 +182,19 @@ const styles = StyleSheet.create({
         paddingHorizontal: 16,
         paddingVertical: 14,
     },
+    loginLink: {
+        alignSelf: 'center',
+        marginBottom: 24,
+    },
+    loginLinkText: {
+        fontFamily: 'Roboto_400Regular',
+        fontSize: 13,
+        color: COLORS.textSecondary,
+    },
+    loginLinkBold: {
+        fontFamily: 'Roboto_700Bold',
+        color: COLORS.red,
+    },
     button: {
         backgroundColor: COLORS.red,
         borderRadius: 30,
@@ -170,6 +207,9 @@ const styles = StyleSheet.create({
         shadowRadius: 8,
         elevation: 6,
         marginTop: 'auto',
+    },
+    buttonDisabled: {
+        opacity: 0.7,
     },
     buttonText: {
         fontFamily: 'Roboto_700Bold',

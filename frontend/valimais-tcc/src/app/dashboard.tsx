@@ -128,7 +128,7 @@ export default function DashboardScreen() {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
 
-      <Header userName="SeuNome" />
+      <Header />
       <PageHeader title="Dashboard" />
 
       <ScrollView

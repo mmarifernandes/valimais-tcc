@@ -26,6 +26,7 @@ export default function RootLayout() {
       <Stack.Screen name="bem-vindo" />
       <Stack.Screen name="index" />
       <Stack.Screen name="cadastro" />
+      <Stack.Screen name="login" />
       <Stack.Screen name="home" />
       <Stack.Screen name="dashboard" />
       <Stack.Screen name="receitas" />

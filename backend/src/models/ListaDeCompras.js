@@ -1,0 +1,42 @@
+const { DataTypes } = require('sequelize');
+const sequelize = require('../config/db-config');
+
+const ListaDeCompras = sequelize.define('ListaDeCompras', {
+  id: {
+    type: DataTypes.INTEGER,
+    primaryKey: true,
+    autoIncrement: true,
+    allowNull: false,
+  },
+  usuario_id: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    references: {
+      model: 'usuarios',
+      key: 'id',
+    },
+  },
+  produto_codigo_barras: {
+    type: DataTypes.TEXT,
+    allowNull: false,
+    references: {
+      model: 'produtos',
+      key: 'codigo_barras',
+    },
+  },
+  quantidade: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 1,
+  },
+  comprado: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false,
+  },
+}, {
+  tableName: 'lista_de_compras',
+  timestamps: true,
+});
+
+module.exports = ListaDeCompras;

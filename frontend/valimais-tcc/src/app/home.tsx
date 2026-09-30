@@ -30,7 +30,7 @@ export default function HomeScreen() {
         <SafeAreaView style={styles.safeArea} edges={['top']}>
             <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
 
-            <Header userName="SeuNome" />
+            <Header />
 
             <ScrollView
                 style={styles.scroll}
