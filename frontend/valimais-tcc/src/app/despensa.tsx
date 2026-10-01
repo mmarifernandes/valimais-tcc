@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity,
-  StyleSheet, StatusBar, TextInput, Modal,
+  StyleSheet, StatusBar, TextInput, Modal, ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -11,66 +11,71 @@ import { Header } from '@/components/header';
 import { NavBar } from '@/components/navbar';
 import { PageHeader } from '@/components/page-header';
 import { ProductCard, Product, ProductStatus } from '@/components/product-card';
+import { listarDespensa, atualizarItemDespensa, removerItemDespensa, ItemDespensa } from '@/services/api';
 
-// dados mockados
-const MOCK_PRODUTOS: Product[] = [
-  {
-    id: '1',
-    name: 'Banana',
-    category: 'Hortifrúti',
-    quantity: 10,
-    unit: 'unidades',
-    validade: '10/12/2026',
-    status: 'expirado',
-    imageUrl: 'https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?w=200&q=80',
-  },
-  {
-    id: '2',
-    name: 'Morango',
-    category: 'Hortifrúti',
-    quantity: 10,
-    unit: 'unidades',
-    validade: '10/12/2026',
-    status: 'consumido',
-    imageUrl: 'https://images.unsplash.com/photo-1464965911861-746a04b4bca6?w=200&q=80',
-  },
-  {
-    id: '3',
-    name: 'Laranja',
-    category: 'Hortifrúti',
-    quantity: 10,
-    unit: 'unidades',
-    validade: '10/12/2026',
-    status: 'expira_breve',
-    imageUrl: 'https://images.unsplash.com/photo-1611080626919-7cf5a9dbab5b?w=200&q=80',
-  },
-  {
-    id: '4',
-    name: 'Maça',
-    category: 'Hortifrúti',
-    quantity: 10,
-    unit: 'unidades',
-    validade: '10/12/2026',
-    status: 'descartado',
-    imageUrl: 'https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?w=200&q=80',
-  },
-  {
-    id: '5',
-    name: 'Leite UHT',
-    category: 'Laticínios',
-    quantity: 2,
-    unit: 'litros',
-    validade: '05/11/2026',
-    status: 'expirado',
-    imageUrl: 'https://images.unsplash.com/photo-1550583724-b2692b85b150?w=200&q=80',
-  },
-];
+// calcula status automaticamente pela data de validade (YYYY-MM-DD)
+function calcularStatus(validade?: string): ProductStatus {
+  if (!validade) return 'ativo';
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+  const exp = new Date(validade + 'T00:00:00');
+  const diffDias = Math.ceil((exp.getTime() - hoje.getTime()) / (1000 * 60 * 60 * 24));
+  if (diffDias < 0) return 'expirado';
+  if (diffDias <= 7) return 'expira_breve';
+  return 'ativo';
+}
+
+function formatarDataExibicao(data?: string): string {
+  if (!data) return '—';
+  const [a, m, d] = data.split('-');
+  return `${d}/${m}/${a}`;
+}
+
+function mapearParaProduct(item: ItemDespensa): Product {
+  // status salvo tem prioridade se for consumido ou descartado;
+  // nos demais casos ('ativo', null) recalcula automaticamente pela validade
+  const statusSalvo = item.status as ProductStatus | null | undefined;
+  const status: ProductStatus =
+    (statusSalvo === 'consumido' || statusSalvo === 'descartado')
+      ? statusSalvo
+      : calcularStatus(item.validade);
+
+  return {
+    id: String(item.id),
+    name: item.Produto?.nome ?? 'Produto',
+    category: item.Produto?.categoria ?? undefined,
+    quantity: item.quantidade,
+    unit: 'un.',
+    validade: formatarDataExibicao(item.validade),
+    status,
+    imageUrl: item.Produto?.imagem_url ?? undefined,
+    // campos extras usados pelo produto-detalhe via (product as any)
+    ...(item.Produto?.marca ? { brand: item.Produto.marca } : {}),
+    ...(item.Produto?.ingredientes_text ? { ingredients: [item.Produto.ingredientes_text] } : {}),
+    ...(item.Produto?.alergenos ? { allergens: [item.Produto.alergenos] } : {}),
+  } as Product;
+}
 
 export default function DespensaScreen() {
   const router = useRouter();
-  const [products, setProducts] = useState<Product[]>(MOCK_PRODUTOS);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [carregando, setCarregando] = useState(true);
   const [search, setSearch] = useState('');
   const [addModalVisible, setAddModalVisible] = useState(false);
+
+  const carregarDespensa = useCallback(async () => {
+    try {
+      setCarregando(true);
+      const { itens } = await listarDespensa();
+      setProducts(itens.map(mapearParaProduct));
+    } catch (err) {
+      console.error('Erro ao carregar despensa:', err);
+    } finally {
+      setCarregando(false);
+    }
+  }, []);
+
+  useEffect(() => { carregarDespensa(); }, [carregarDespensa]);
 
   const filtered = products.filter(p =>
     p.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -81,12 +86,22 @@ export default function DespensaScreen() {
   const paraVencer = products.filter(p => p.status === 'expira_breve').length;
   const vencidos = products.filter(p => p.status === 'expirado').length;
 
-  function handleMarkAs(id: string, status: ProductStatus) {
+  async function handleMarkAs(id: string, status: ProductStatus) {
     setProducts(prev => prev.map(p => p.id === id ? { ...p, status } : p));
+    try {
+      await atualizarItemDespensa(Number(id), { status });
+    } catch (err) {
+      console.error('Erro ao atualizar status:', err);
+    }
   }
 
-  function handleDelete(id: string) {
+  async function handleDelete(id: string) {
     setProducts(prev => prev.filter(p => p.id !== id));
+    try {
+      await removerItemDespensa(Number(id));
+    } catch (err) {
+      console.error('Erro ao remover item:', err);
+    }
   }
 
   return (
@@ -158,10 +173,17 @@ export default function DespensaScreen() {
         </View>
 
         <View style={styles.list}>
-          {filtered.length === 0 ? (
+          {carregando ? (
+            <View style={styles.emptyState}>
+              <ActivityIndicator size="large" color={COLORS.green} />
+              <Text style={styles.emptyText}>Carregando despensa...</Text>
+            </View>
+          ) : filtered.length === 0 ? (
             <View style={styles.emptyState}>
               <MaterialCommunityIcons name="fridge-outline" size={48} color={COLORS.lightGray} />
-              <Text style={styles.emptyText}>Nenhum produto encontrado</Text>
+              <Text style={styles.emptyText}>
+                {products.length === 0 ? 'Sua despensa está vazia' : 'Nenhum produto encontrado'}
+              </Text>
             </View>
           ) : (
             filtered.map(product => (

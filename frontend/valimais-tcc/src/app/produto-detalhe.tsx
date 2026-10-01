@@ -15,11 +15,12 @@ import { COLORS, getCategoryIcon } from '@/constants/theme';
 import { NavBar } from '@/components/navbar';
 import { Header } from '@/components/header';
 import { PageHeader } from '@/components/page-header';
+import { atualizarItemDespensa, removerItemDespensa } from '@/services/api';
 
 // mapa de status
 
 const STATUS_DAYS: Record<string, string> = {
-  ok: 'Dentro do prazo',
+  ativo: 'Dentro do prazo',
   expira_breve: 'Em 3 dias',
   expirado: 'Expirado',
   consumido: 'Consumido',
@@ -47,19 +48,19 @@ export default function ProdutoDetalheScreen() {
   const product = {
     id: params.id ?? '0',
     name: params.name ?? 'Produto',
-    brand: params.brand && params.brand !== '' ? params.brand : 'Fazenda Feliz',
-    category: params.category ?? 'Sem categoria',
+    brand: params.brand && params.brand !== '' ? params.brand : '',
+    category: params.category && params.category !== '' ? params.category : 'Sem categoria',
     quantity: Number(params.quantity ?? 1),
-    unit: params.unit ?? 'unidade',
-    validade: params.validade ?? '--/--/----',
-    status: params.status ?? 'ok',
+    unit: params.unit ?? 'un.',
+    validade: params.validade ?? '-',
+    status: params.status ?? 'ativo',
     imageUrl: params.imageUrl && params.imageUrl !== '' ? params.imageUrl : undefined,
     ingredients: params.ingredients && params.ingredients !== ''
       ? params.ingredients.split(',').map(s => s.trim()).filter(Boolean)
-      : ['Leite integral pasteurizado', 'Vitamina A', 'Vitamina D'],
+      : [],
     allergens: params.allergens && params.allergens !== ''
       ? params.allergens.split(',').map(s => s.trim()).filter(Boolean)
-      : ['Pode conter traços de leite.'],
+      : [],
   };
 
   const categoryIcon = getCategoryIcon(product.category);
@@ -79,13 +80,27 @@ export default function ProdutoDetalheScreen() {
 
   const { day: vDay, month: vMonth } = formatValidadeDisplay(product.validade);
 
-  function confirmAction(action: string) {
+  function confirmAction(action: string, status: 'consumido' | 'descartado' | 'excluir') {
     Alert.alert(
       action,
       `Marcar "${product.name}" como ${action.toLowerCase()}?`,
       [
         { text: 'Cancelar', style: 'cancel' },
-        { text: action, onPress: () => router.back() },
+        {
+          text: action,
+          onPress: async () => {
+            try {
+              if (status === 'excluir') {
+                await removerItemDespensa(Number(product.id));
+              } else {
+                await atualizarItemDespensa(Number(product.id), { status });
+              }
+            } catch (err) {
+              console.error('Erro ao atualizar item:', err);
+            }
+            router.back();
+          },
+        },
       ]
     );
   }
@@ -139,11 +154,15 @@ export default function ProdutoDetalheScreen() {
           {/* nome + badge categoria */}
           <View style={styles.nameRow}>
             <Text style={styles.productName}>{product.name}</Text>
-            <View style={styles.catBadge}>
-              <Text style={styles.catBadgeText}>{product.category.toUpperCase()}</Text>
-            </View>
+            {product.category ? (
+              <View style={styles.catBadge}>
+                <Text style={styles.catBadgeText}>{product.category.toUpperCase()}</Text>
+              </View>
+            ) : null}
           </View>
-          <Text style={styles.brandText}>{product.brand}</Text>
+          {product.brand !== '' && (
+            <Text style={styles.brandText}>{product.brand}</Text>
+          )}
 
           {/* validade + quantidade */}
           <View style={styles.infoGrid}>
@@ -217,7 +236,7 @@ export default function ProdutoDetalheScreen() {
             <TouchableOpacity
               style={styles.actionItem}
               activeOpacity={0.75}
-              onPress={() => confirmAction('Consumido')}
+              onPress={() => confirmAction('Consumido', 'consumido')}
             >
               <View style={[styles.actionIcon, { backgroundColor: COLORS.greenLight }]}>
                 <MaterialCommunityIcons name="check-circle-outline" size={22} color={COLORS.green} />
@@ -228,7 +247,7 @@ export default function ProdutoDetalheScreen() {
             <TouchableOpacity
               style={styles.actionItem}
               activeOpacity={0.75}
-              onPress={() => confirmAction('Descartado')}
+              onPress={() => confirmAction('Descartado', 'descartado')}
             >
               <View style={[styles.actionIcon, { backgroundColor: COLORS.redLight }]}>
                 <MaterialCommunityIcons name="delete-outline" size={22} color={COLORS.red} />
@@ -239,7 +258,7 @@ export default function ProdutoDetalheScreen() {
             <TouchableOpacity
               style={styles.actionItem}
               activeOpacity={0.75}
-              onPress={() => confirmAction('Excluir')}
+              onPress={() => confirmAction('Excluir', 'excluir')}
             >
               <View style={[styles.actionIcon, { backgroundColor: '#F0F0F0' }]}>
                 <MaterialCommunityIcons name="trash-can-outline" size={22} color={COLORS.textSecondary} />
@@ -307,15 +326,19 @@ const styles = StyleSheet.create({
     borderColor: COLORS.green,
     borderRadius: 6,
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 4,
     marginTop: 4,
     alignSelf: 'flex-start',
+    maxWidth: 130,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   catBadgeText: {
     fontFamily: 'Roboto_700Bold',
     fontSize: 9,
     color: COLORS.green,
     letterSpacing: 0.5,
+    textAlign: 'center',
   },
   brandText: {
     fontFamily: 'Roboto_400Regular',

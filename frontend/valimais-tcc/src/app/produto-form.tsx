@@ -19,6 +19,7 @@ import { COLORS } from '@/constants/theme';
 import { Header } from '@/components/header';
 import { PageHeader } from '@/components/page-header';
 import { NavBar } from '@/components/navbar';
+import { adicionarNaDespensa } from '@/services/api';
 
 // mode: 'cadastrar' | 'editar' | 'confirmar'
 
@@ -33,6 +34,7 @@ export default function ProdutoFormScreen() {
   const params = useLocalSearchParams<{
     mode: string;
     id?: string;
+    codigo_barras?: string;
     name?: string;
     brand?: string;
     category?: string;
@@ -65,6 +67,7 @@ export default function ProdutoFormScreen() {
   const [allergens, setAllergens] = useState(params.allergens ?? '');
   const [newIngredient, setNewIngredient] = useState('');
   const [validadeError, setValidadeError] = useState(false);
+  const [salvando, setSalvando] = useState(false);
 
   function addIngredient() {
     const val = newIngredient.trim();
@@ -77,12 +80,71 @@ export default function ProdutoFormScreen() {
     setIngredients(prev => prev.filter((_, i) => i !== idx));
   }
 
-  function handleConfirm() {
-    if (!validade.trim()) {
+  // aplica mascara DD/MM/AAAA enquanto o usuario digita
+  function formatarData(texto: string): string {
+    // remove tudo que nao for digito
+    const numeros = texto.replace(/\D/g, '').slice(0, 8);
+    if (numeros.length <= 2) return numeros;
+    if (numeros.length <= 4) return `${numeros.slice(0, 2)}/${numeros.slice(2)}`;
+    return `${numeros.slice(0, 2)}/${numeros.slice(2, 4)}/${numeros.slice(4)}`;
+  }
+
+  function converterParaISO(data: string): string | null {
+    const partes = data.split('/');
+    if (partes.length !== 3) return null;
+    const [dd, mm, aaaa] = partes;
+    if (dd.length !== 2 || mm.length !== 2 || aaaa.length !== 4) return null;
+    const d = parseInt(dd, 10);
+    const m = parseInt(mm, 10);
+    const a = parseInt(aaaa, 10);
+    if (m < 1 || m > 12 || d < 1 || d > 31 || a < 1900) return null;
+    return `${aaaa}-${mm}-${dd}`;
+  }
+
+  async function handleConfirm() {
+    if (!validade.trim() || validade.length < 10) {
+      setValidadeError(true);
+      return;
+    }
+    const dataISO = converterParaISO(validade);
+    if (!dataISO) {
       setValidadeError(true);
       return;
     }
     setValidadeError(false);
+
+    if (isConfirm) {
+      if (!params.codigo_barras) {
+        Alert.alert('Erro', 'Código de barras não informado.');
+        return;
+      }
+      setSalvando(true);
+      try {
+        await adicionarNaDespensa({
+          codigo_barras: params.codigo_barras,
+          nome,
+          marca: marca || undefined,
+          imagem_url: imageUrl || undefined,
+          categoria: categoria || undefined,
+          alergenos: allergens || undefined,
+          ingredientes_text: ingredients.join(', ') || undefined,
+          validade: dataISO,
+          quantidade,
+          status: 'ativo',
+        });
+        Alert.alert('Produto adicionado!', `"${nome}" foi adicionado à sua despensa.`, [
+          { text: 'Ver despensa', onPress: () => router.replace('/despensa') },
+          { text: 'Escanear outro', onPress: () => router.replace('/scanner') },
+        ]);
+      } catch (err: any) {
+        Alert.alert('Erro', err?.message ?? 'Não foi possível salvar o produto.');
+      } finally {
+        setSalvando(false);
+      }
+      return;
+    }
+
+    // modo cadastrar / editar: ainda sem api (TODO)
     Alert.alert(
       'Sucesso',
       isEdit ? 'Produto atualizado com sucesso!' : 'Produto cadastrado com sucesso!',
@@ -200,14 +262,15 @@ export default function ProdutoFormScreen() {
               </View>
               <TextInput
                 style={[styles.input, validadeError && styles.inputError]}
-                placeholder="dd/mm/aaaa"
+                placeholder="DD/MM/AAAA"
                 placeholderTextColor={COLORS.lightGray}
                 value={validade}
-                onChangeText={t => { setValidade(t); setValidadeError(false); }}
-                keyboardType="numeric"
+                onChangeText={t => { setValidade(formatarData(t)); setValidadeError(false); }}
+                keyboardType="number-pad"
+                maxLength={10}
               />
               {validadeError && (
-                <Text style={styles.errorText}>Campo obrigatório</Text>
+                <Text style={styles.errorText}>Data inválida (DD/MM/AAAA)</Text>
               )}
             </View>
           </View>
@@ -278,11 +341,14 @@ export default function ProdutoFormScreen() {
               <Text style={[styles.btnText, { color: COLORS.white }]}>Cancelar</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.btn, styles.btnConfirm]}
+              style={[styles.btn, styles.btnConfirm, salvando && { opacity: 0.7 }]}
               onPress={handleConfirm}
               activeOpacity={0.85}
+              disabled={salvando}
             >
-              <Text style={[styles.btnText, { color: COLORS.white }]}>Confirmar</Text>
+              <Text style={[styles.btnText, { color: COLORS.white }]}>
+                {salvando ? 'Salvando...' : 'Confirmar'}
+              </Text>
             </TouchableOpacity>
           </View>
         </ScrollView>

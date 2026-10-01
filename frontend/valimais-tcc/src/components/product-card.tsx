@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Image } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Image, Modal } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS, getCategoryIcon } from '@/constants/theme';
 
-export type ProductStatus = 'ok' | 'expira_breve' | 'expirado' | 'consumido' | 'descartado';
+export type ProductStatus = 'ativo' | 'expira_breve' | 'expirado' | 'consumido' | 'descartado';
 
 export interface Product {
   id: string;
@@ -25,7 +25,7 @@ interface ProductCardProps {
 }
 
 const STATUS_CONFIG: Record<ProductStatus, { label: string; bg: string; text: string }> = {
-  ok: { label: 'Ok', bg: COLORS.greenLight, text: COLORS.green },
+  ativo: { label: 'Ativo', bg: COLORS.greenLight, text: COLORS.green },
   expira_breve: { label: 'Expira em breve', bg: COLORS.yellowLight, text: COLORS.yellow },
   expirado: { label: 'Expirado', bg: COLORS.redLight, text: COLORS.red },
   consumido: { label: 'Consumido', bg: COLORS.greenLight, text: COLORS.green },
@@ -79,19 +79,21 @@ export function ProductCard({ product, onMarkAs, onDelete }: ProductCardProps) {
 
         {/* informações */}
         <View style={styles.info}>
-          <View style={styles.categoryRow}>
-            <Text style={styles.name}>{product.name}</Text>
-            {product.category ? (
-              <View style={styles.categoryRow}>
-                <MaterialCommunityIcons
-                  name={categoryIcon as any}
-                  size={13}
-                  color={COLORS.green}
-                />
-                <Text style={styles.detail}>{product.category}</Text>
-              </View>
-            ) : null}
-          </View>
+          <Text style={styles.name} numberOfLines={1}>{product.name}</Text>
+          {product.category ? (
+            <View style={styles.categoryRow}>
+              <MaterialCommunityIcons
+                name={categoryIcon as any}
+                size={13}
+                color={COLORS.green}
+              />
+              <Text style={styles.categoryText} numberOfLines={1}>
+                {product.category.length > 10
+                  ? product.category.slice(0, 10) + '...'
+                  : product.category}
+              </Text>
+            </View>
+          ) : null}
           <Text style={styles.detail}>Qtd: {product.quantity} {product.unit}</Text>
           <Text style={styles.detail}>Validade: {product.validade}</Text>
         </View>
@@ -108,32 +110,80 @@ export function ProductCard({ product, onMarkAs, onDelete }: ProductCardProps) {
         <MaterialCommunityIcons name="dots-vertical" size={20} color={COLORS.textSecondary} />
       </TouchableOpacity>
 
-      {/* dropdown */}
-      {menuOpen && (
-        <View style={styles.dropdown}>
-          {/* cabeçalho do dropdown com X para fechar */}
-          <View style={styles.dropdownHeader}>
-            <Text style={styles.dropdownTitle}>Ações</Text>
-            <TouchableOpacity onPress={() => setMenuOpen(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <MaterialCommunityIcons name="close" size={18} color={COLORS.textSecondary} />
+      <Modal
+        visible={menuOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMenuOpen(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setMenuOpen(false)}
+        >
+          <TouchableOpacity
+            style={styles.modalCard}
+            activeOpacity={1}
+            onPress={(e) => e.stopPropagation()}
+          >
+            {/* cabeçalho do menu com X para fechar */}
+            <View style={styles.dropdownHeader}>
+              <Text style={styles.dropdownTitle} numberOfLines={1}>
+                Ações — {product.name}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setMenuOpen(false)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <MaterialCommunityIcons name="close" size={20} color={COLORS.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.divider} />
+
+            <TouchableOpacity
+              style={styles.dropdownItem}
+              onPress={() => {
+                onMarkAs(product.id, 'descartado');
+                setMenuOpen(false);
+              }}
+            >
+              <View style={[styles.iconCircle, { backgroundColor: '#F5F5F5' }]}>
+                <MaterialCommunityIcons name="delete-outline" size={20} color={COLORS.textSecondary} />
+              </View>
+              <Text style={styles.dropdownText}>Marcar como Descartado</Text>
             </TouchableOpacity>
-          </View>
-          <View style={styles.divider} />
-          <TouchableOpacity style={styles.dropdownItem} onPress={() => { onMarkAs(product.id, 'descartado'); setMenuOpen(false); }}>
-            <MaterialCommunityIcons name="delete-outline" size={18} color={COLORS.textSecondary} />
-            <Text style={styles.dropdownText}>Descartado</Text>
+
+            <TouchableOpacity
+              style={styles.dropdownItem}
+              onPress={() => {
+                onMarkAs(product.id, 'consumido');
+                setMenuOpen(false);
+              }}
+            >
+              <View style={[styles.iconCircle, { backgroundColor: COLORS.greenLight }]}>
+                <MaterialCommunityIcons name="check-circle-outline" size={20} color={COLORS.green} />
+              </View>
+              <Text style={styles.dropdownText}>Marcar como Consumido</Text>
+            </TouchableOpacity>
+
+            <View style={styles.divider} />
+
+            <TouchableOpacity
+              style={styles.dropdownItem}
+              onPress={() => {
+                onDelete(product.id);
+                setMenuOpen(false);
+              }}
+            >
+              <View style={[styles.iconCircle, { backgroundColor: COLORS.redLight }]}>
+                <MaterialCommunityIcons name="close-circle-outline" size={20} color={COLORS.red} />
+              </View>
+              <Text style={[styles.dropdownText, { color: COLORS.red }]}>Excluir Produto</Text>
+            </TouchableOpacity>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.dropdownItem} onPress={() => { onMarkAs(product.id, 'consumido'); setMenuOpen(false); }}>
-            <MaterialCommunityIcons name="check-circle-outline" size={18} color={COLORS.green} />
-            <Text style={styles.dropdownText}>Consumido</Text>
-          </TouchableOpacity>
-          <View style={styles.divider} />
-          <TouchableOpacity style={styles.dropdownItem} onPress={() => { onDelete(product.id); setMenuOpen(false); }}>
-            <MaterialCommunityIcons name="close-circle-outline" size={18} color={COLORS.red} />
-            <Text style={[styles.dropdownText, { color: COLORS.red }]}>Excluir</Text>
-          </TouchableOpacity>
-        </View>
-      )}
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -187,6 +237,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    marginBottom: 2,
+  },
+  categoryText: {
+    fontFamily: 'Roboto_400Regular',
+    fontSize: 11,
+    color: COLORS.green,
+    lineHeight: 16,
   },
   badge: {
     borderRadius: 20,
@@ -200,53 +257,60 @@ const styles = StyleSheet.create({
   menuBtn: {
     padding: 4,
   },
-  // Dropdown
-  dropdown: {
-    position: 'absolute',
-    right: 8,
-    top: 40,
-    backgroundColor: COLORS.surface,
-    borderRadius: 10,
-    borderWidth: 0.5,
-    borderColor: COLORS.lightGray,
-    paddingVertical: 4,
-    minWidth: 150,
-    zIndex: 100,
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 28,
+  },
+  modalCard: {
+    width: '100%',
+    backgroundColor: COLORS.white,
+    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.12,
-    shadowRadius: 6,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    elevation: 10,
   },
   dropdownHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingVertical: 4,
+    marginBottom: 4,
   },
   dropdownTitle: {
     fontFamily: 'Roboto_700Bold',
-    fontSize: 12,
-    color: COLORS.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    fontSize: 14,
+    color: COLORS.black,
+    flex: 1,
+    marginRight: 8,
   },
   dropdownItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
+    gap: 12,
     paddingVertical: 10,
+  },
+  iconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   dropdownText: {
     fontFamily: 'Roboto_400Regular',
-    fontSize: 13,
+    fontSize: 14,
     color: COLORS.black,
   },
   divider: {
     height: 0.5,
     backgroundColor: COLORS.lightGray,
-    marginHorizontal: 10,
+    marginVertical: 4,
   },
 });

@@ -1,15 +1,17 @@
 import { useState, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, StatusBar } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, StatusBar, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS } from '@/constants/theme';
+import { buscarProdutoPorBarcode } from '@/services/api';
 
 export default function ScannerScreen() {
   const router = useRouter();
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
+  const [carregando, setCarregando] = useState(false);
   const cameraRef = useRef(null);
 
   // solicita permissão se ainda não foi concedida
@@ -30,11 +32,53 @@ export default function ScannerScreen() {
     );
   }
 
-  function handleBarCodeScanned({ data }: { data: string }) {
-    if (scanned) return;
+  async function handleBarCodeScanned({ data }: { data: string }) {
+    if (scanned || carregando) return;
     setScanned(true);
-    // TODO: processar o código de barras
-    alert(`Código lido: ${data}`);
+    setCarregando(true);
+
+    try {
+      const resultado = await buscarProdutoPorBarcode(data);
+      const p = resultado.produto;
+
+      // navega para o formulário no modo confirmar, pré-preenchido com os dados da api
+      router.push({
+        pathname: '/produto-form',
+        params: {
+          mode: 'confirmar',
+          codigo_barras: p.codigo_barras,
+          name: p.nome,
+          brand: p.marca ?? '',
+          category: p.categoria ?? '',
+          imageUrl: p.imagem_url ?? '',
+          allergens: p.alergenos ?? '',
+          ingredients: p.ingredientes_text ?? '',
+        },
+      });
+    } catch (err: any) {
+      const msg = err?.message ?? 'Erro desconhecido.';
+      if (msg.toLowerCase().includes('não encontrado')) {
+        Alert.alert(
+          'Produto não encontrado',
+          'Este código de barras não está cadastrado no Open Food Facts.\nDeseja cadastrar manualmente?',
+          [
+            {
+              text: 'Cadastrar manualmente',
+              onPress: () =>
+                router.push({
+                  pathname: '/produto-form',
+                  params: { mode: 'cadastrar', codigo_barras: data },
+                }),
+            },
+            { text: 'Tentar novamente', onPress: () => setScanned(false) },
+          ]
+        );
+      } else {
+        Alert.alert('Erro', msg, [{ text: 'OK', onPress: () => setScanned(false) }]);
+      }
+    } finally {
+      setCarregando(false);
+    }
   }
 
   return (
@@ -46,7 +90,7 @@ export default function ScannerScreen() {
         style={styles.fill}
         facing="back"
         onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
-        barcodeScannerSettings={{ barcodeTypes: ['ean13'] }}
+        barcodeScannerSettings={{ barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'code128', 'code39'] }}
       >
         <View style={styles.overlay}>
 
@@ -64,17 +108,26 @@ export default function ScannerScreen() {
               <View style={[styles.corner, styles.cornerBL]} />
               <View style={[styles.corner, styles.cornerBR]} />
             </View>
-            <Text style={styles.hint}>
-              Posicione o código de barras do{'\n'}produto ao centro.
-            </Text>
+
+            {carregando ? (
+              <View style={styles.loadingBox}>
+                <ActivityIndicator size="small" color={COLORS.green} />
+                <Text style={styles.loadingText}>Consultando produto...</Text>
+              </View>
+            ) : (
+              <Text style={styles.hint}>
+                Posicione o código de barras do{'\n'}produto ao centro.
+              </Text>
+            )}
           </View>
 
           {/* botão da câmera */}
           <View style={styles.bottomBar}>
             <TouchableOpacity
               style={[styles.captureBtn, scanned && styles.captureBtnScanned]}
-              onPress={() => setScanned(false)}
+              onPress={() => { setScanned(false); setCarregando(false); }}
               activeOpacity={0.85}
+              disabled={carregando}
             >
               <MaterialCommunityIcons
                 name={scanned ? 'refresh' : 'camera'}
@@ -197,6 +250,20 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 20,
   },
+  loadingBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 20,
+  },
+  loadingText: {
+    fontFamily: 'Roboto_400Regular',
+    fontSize: 14,
+    color: COLORS.white,
+  },
 
   bottomBar: {
     alignItems: 'center',
@@ -219,3 +286,4 @@ const styles = StyleSheet.create({
     backgroundColor: '#EEF7E8',
   },
 });
+
