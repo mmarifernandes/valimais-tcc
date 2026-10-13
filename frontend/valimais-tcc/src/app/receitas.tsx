@@ -1,100 +1,160 @@
-import { useState } from 'react';
+import { useState, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
   ScrollView,
-  FlatList,
   TouchableOpacity,
   StyleSheet,
   StatusBar,
   Image,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS } from '@/constants/theme';
 import { Header } from '@/components/header';
 import { NavBar } from '@/components/navbar';
 import { PageHeader } from '@/components/page-header';
+import {
+  listarDespensa,
+  listarReceitas,
+  removerReceita,
+  gerarReceitaComIA,
+  ItemDespensa,
+  ReceitaSalva,
+} from '@/services/api';
+import { diasParaVencer } from '@/utils/despensa';
+import { receitaSalvaParaDetalhe } from '@/utils/receita';
 
-// dados mockados
+const DIAS_ALERTA = 3;
 
-const INGREDIENTS = [
-  {
-    id: '1',
-    name: 'Tomate',
-    expiresIn: 2,
-    imageUrl: 'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=200&q=80',
-    selected: true,
-  },
-  {
-    id: '2',
-    name: 'Queijo Mussarela',
-    expiresIn: 4,
-    imageUrl: 'https://images.unsplash.com/photo-1631379578550-7038263db699?w=200&q=80',
-    selected: true,
-  },
-  {
-    id: '3',
-    name: 'Ovos',
-    expiresIn: 15,
-    imageUrl: 'https://images.unsplash.com/photo-1587486913049-53fc88980cfc?w=200&q=80',
-    selected: false,
-  },
-  {
-    id: '4',
-    name: 'Pão de Forma',
-    expiresIn: 7,
-    imageUrl: 'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=200&q=80',
-    selected: false,
-  },
-];
+type Ingrediente = { id: number; name: string; dias: number | null; imageUrl?: string };
 
-const SAVED_RECIPES = [
-  {
-    id: '1',
-    name: 'Omelete de Legumes',
-    description: 'Uma opção rápida e saudável para salvar os tomates que estão quase...',
-    timeMin: 15,
-    icon: 'silverware-fork-knife',
-  },
-  {
-    id: '2',
-    name: 'Sanduíche de Forno',
-    description: 'Aproveite o pão de forma e o queijo para um lanche quente e...',
-    timeMin: 15,
-    icon: 'bread-slice',
-  },
-];
+// itens ativos da despensa e dentro da validade, os que vencem primeiro no topo (sem validade por último)
+function itensParaIngredientes(itens: ItemDespensa[]): Ingrediente[] {
+  return itens
+    .filter(i => i.status !== 'consumido' && i.status !== 'descartado')
+    .filter(i => { const d = diasParaVencer(i.validade); return d === null || d >= 0; })
+    .map(i => ({
+      id: i.id,
+      name: i.Produto?.nome ?? 'Produto',
+      dias: diasParaVencer(i.validade),
+      imageUrl: i.Produto?.imagem_url ?? undefined,
+    }))
+    .sort((a, b) => (a.dias ?? Infinity) - (b.dias ?? Infinity));
+}
+
+function textoValidade(dias: number | null): string {
+  if (dias === null) return 'Sem validade';
+  if (dias === 0) return 'Vence hoje';
+  return `Vence em ${dias} ${dias === 1 ? 'dia' : 'dias'}`;
+}
 
 // screen
 
 export default function ReceitasScreen() {
   const router = useRouter();
-  const [ingredients, setIngredients] = useState(INGREDIENTS);
+  const [ingredients, setIngredients] = useState<Ingrediente[]>([]);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [receitas, setReceitas] = useState<ReceitaSalva[]>([]);
+  const [carregando, setCarregando] = useState(true);
+  const [gerando, setGerando] = useState(false);
+  const selecaoInicialFeita = useRef(false);
 
-  const allSelected = ingredients.every(i => i.selected);
+  useFocusEffect(
+    useCallback(() => {
+      let ativo = true;
+      (async () => {
+        try {
+          const [{ itens }, { receitas }] = await Promise.all([listarDespensa(), listarReceitas()]);
+          if (!ativo) return;
+          const lista = itensParaIngredientes(itens);
+          setIngredients(lista);
+          setReceitas(receitas);
+          if (!selecaoInicialFeita.current) {
+            // load e já marca os ingredientes que estão perto de vencer
+            selecaoInicialFeita.current = true;
+            setSelectedIds(new Set(lista.filter(i => i.dias !== null && i.dias <= DIAS_ALERTA).map(i => i.id)));
+          } else {
+            // mantêm a seleção só dos itens que ainda existem
+            setSelectedIds(prev => new Set(lista.filter(i => prev.has(i.id)).map(i => i.id)));
+          }
+        } catch (err) {
+          console.error('Erro ao carregar receitas:', err);
+        } finally {
+          if (ativo) setCarregando(false);
+        }
+      })();
+      return () => { ativo = false; };
+    }, []),
+  );
 
-  function toggleIngredient(id: string) {
-    setIngredients(prev =>
-      prev.map(i => (i.id === id ? { ...i, selected: !i.selected } : i))
-    );
+  const allSelected = ingredients.length > 0 && ingredients.every(i => selectedIds.has(i.id));
+
+  function toggleIngredient(id: number) {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
 
   function toggleAll() {
-    const next = !allSelected;
-    setIngredients(prev => prev.map(i => ({ ...i, selected: next })));
+    setSelectedIds(allSelected ? new Set() : new Set(ingredients.map(i => i.id)));
   }
 
-  function handleGenerate() {
-    const selected = ingredients.filter(i => i.selected).map(i => i.name);
-    if (selected.length === 0) {
+  async function handleGenerate() {
+    if (selectedIds.size === 0) {
       Alert.alert('Atenção', 'Selecione pelo menos um ingrediente.');
       return;
     }
-    router.push('/receita-gerada');
+    if (gerando) return;
+
+    setGerando(true);
+    try {
+      const { receita } = await gerarReceitaComIA([...selectedIds]);
+      router.push({ pathname: '/receita-gerada', params: { receita: JSON.stringify(receita) } });
+    } catch (err: any) {
+      console.error('Erro ao gerar receita:', err);
+      Alert.alert('Não foi possível gerar a receita', err?.message ?? 'Tente novamente em instantes.');
+    } finally {
+      setGerando(false);
+    }
   }
+
+  function abrirReceita(r: ReceitaSalva) {
+    router.push({
+      pathname: '/receita-gerada',
+      params: { receita: JSON.stringify(receitaSalvaParaDetalhe(r)), salva: '1' },
+    });
+  }
+
+  function confirmarRemocao(r: ReceitaSalva) {
+    Alert.alert('Remover receita', `Remover "${r.titulo}" das receitas salvas?`, [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Remover',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await removerReceita(r.id);
+            setReceitas(prev => prev.filter(x => x.id !== r.id));
+          } catch (err) {
+            console.error('Erro ao remover receita:', err);
+            Alert.alert('Erro', 'Não foi possível remover a receita.');
+          }
+        },
+      },
+    ]);
+  }
+
+  const receitasDetalhe = useMemo(
+    () => receitas.map(r => ({ salva: r, detalhe: receitaSalvaParaDetalhe(r) })),
+    [receitas],
+  );
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -125,60 +185,73 @@ export default function ReceitasScreen() {
           </TouchableOpacity>
         </View>
 
-        <ScrollView
-          style={styles.ingredientScroll}
-          showsVerticalScrollIndicator={false}
-          nestedScrollEnabled
-        >
-          <View style={styles.ingredientList}>
-            {ingredients.map(item => (
-              <TouchableOpacity
-                key={item.id}
-                style={styles.ingredientRow}
-                onPress={() => toggleIngredient(item.id)}
-                activeOpacity={0.75}
-              >
-                <Image source={{ uri: item.imageUrl }} style={styles.ingredientThumb} />
+        {carregando ? (
+          <ActivityIndicator color={COLORS.green} style={{ marginVertical: 24 }} />
+        ) : ingredients.length === 0 ? (
+          <Text style={[styles.subtitle, { marginBottom: 20 }]}>
+            Sua despensa está vazia. Adicione produtos para gerar receitas.
+          </Text>
+        ) : (
+          <ScrollView
+            style={styles.ingredientScroll}
+            showsVerticalScrollIndicator={false}
+            nestedScrollEnabled
+          >
+            <View style={styles.ingredientList}>
+              {ingredients.map(item => {
+                const selected = selectedIds.has(item.id);
+                const urgente = item.dias !== null && item.dias <= DIAS_ALERTA;
+                const cor = item.dias === null ? COLORS.textSecondary : urgente ? COLORS.red : COLORS.green;
+                return (
+                  <TouchableOpacity
+                    key={item.id}
+                    style={styles.ingredientRow}
+                    onPress={() => toggleIngredient(item.id)}
+                    activeOpacity={0.75}
+                  >
+                    {item.imageUrl ? (
+                      <Image source={{ uri: item.imageUrl }} style={styles.ingredientThumb} />
+                    ) : (
+                      <View style={[styles.ingredientThumb, { alignItems: 'center', justifyContent: 'center' }]}>
+                        <MaterialCommunityIcons name="package-variant" size={22} color={COLORS.green} />
+                      </View>
+                    )}
 
-                {/* info */}
-                <View style={styles.ingredientInfo}>
-                  <Text style={styles.ingredientName}>{item.name}</Text>
-                  <View style={styles.expiryRow}>
-                    <MaterialCommunityIcons
-                      name="clock-alert-outline"
-                      size={12}
-                      color={item.expiresIn <= 3 ? COLORS.red : COLORS.green}
-                    />
-                    <Text
-                      style={[
-                        styles.expiryText,
-                        { color: item.expiresIn <= 3 ? COLORS.red : COLORS.green },
-                      ]}
-                    >
-                      Vence em {item.expiresIn} dias
-                    </Text>
-                  </View>
-                </View>
+                    {/* info */}
+                    <View style={styles.ingredientInfo}>
+                      <Text style={styles.ingredientName}>{item.name}</Text>
+                      <View style={styles.expiryRow}>
+                        <MaterialCommunityIcons name="clock-alert-outline" size={12} color={cor} />
+                        <Text style={[styles.expiryText, { color: cor }]}>{textoValidade(item.dias)}</Text>
+                      </View>
+                    </View>
 
-                {/* checkbox */}
-                <View style={[styles.checkbox, item.selected && styles.checkboxChecked]}>
-                  {item.selected && (
-                    <MaterialCommunityIcons name="check" size={14} color={COLORS.white} />
-                  )}
-                </View>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </ScrollView>
+                    {/* checkbox */}
+                    <View style={[styles.checkbox, selected && styles.checkboxChecked]}>
+                      {selected && (
+                        <MaterialCommunityIcons name="check" size={14} color={COLORS.white} />
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </ScrollView>
+        )}
 
         {/* botão gerar receita com IA */}
         <TouchableOpacity
-          style={styles.generateBtn}
+          style={[styles.generateBtn, gerando && { opacity: 0.7 }]}
           onPress={handleGenerate}
           activeOpacity={0.85}
+          disabled={gerando}
         >
-          <MaterialCommunityIcons name="robot-outline" size={20} color={COLORS.white} />
-          <Text style={styles.generateBtnText}>Gerar Receita com IA</Text>
+          {gerando ? (
+            <ActivityIndicator color={COLORS.white} />
+          ) : (
+            <MaterialCommunityIcons name="robot-outline" size={20} color={COLORS.white} />
+          )}
+          <Text style={styles.generateBtnText}>{gerando ? 'Gerando receita...' : 'Gerar Receita com IA'}</Text>
         </TouchableOpacity>
 
         {/* receitas salvas */}
@@ -188,28 +261,33 @@ export default function ReceitasScreen() {
         </View>
 
         <View style={styles.recipeList}>
-          {SAVED_RECIPES.map(recipe => (
-            <View key={recipe.id} style={styles.recipeCard}>
+          {!carregando && receitasDetalhe.length === 0 && (
+            <Text style={styles.subtitle}>Você ainda não salvou nenhuma receita.</Text>
+          )}
+          {receitasDetalhe.map(({ salva, detalhe }) => (
+            <View key={salva.id} style={styles.recipeCard}>
               <View style={styles.recipeTop}>
-                <Text style={styles.recipeName}>{recipe.name}</Text>
-                <MaterialCommunityIcons
-                  name={recipe.icon as any}
-                  size={20}
-                  color={COLORS.textSecondary}
-                />
+                <Text style={styles.recipeName}>{detalhe.name}</Text>
+                <TouchableOpacity onPress={() => confirmarRemocao(salva)} hitSlop={8} activeOpacity={0.7}>
+                  <MaterialCommunityIcons name="trash-can-outline" size={20} color={COLORS.red} />
+                </TouchableOpacity>
               </View>
 
-              <Text style={styles.recipeDescription}>{recipe.description}</Text>
+              {detalhe.steps[0] && (
+                <Text style={styles.recipeDescription} numberOfLines={2}>
+                  {detalhe.steps[0].description}
+                </Text>
+              )}
 
               <View style={styles.recipeFooter}>
                 <View style={styles.recipeTime}>
                   <MaterialCommunityIcons name="clock-outline" size={14} color={COLORS.textSecondary} />
-                  <Text style={styles.recipeTimeText}>{recipe.timeMin} min</Text>
+                  <Text style={styles.recipeTimeText}>{detalhe.timeMin} min</Text>
                 </View>
                 <TouchableOpacity
                   style={styles.verMaisBtn}
                   activeOpacity={0.75}
-                  onPress={() => router.push('/receita-gerada')}
+                  onPress={() => abrirReceita(salva)}
                 >
                   <Text style={styles.verMaisText}>Ver mais</Text>
                 </TouchableOpacity>

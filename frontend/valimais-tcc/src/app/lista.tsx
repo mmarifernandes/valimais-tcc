@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity,
-  StyleSheet, StatusBar, Modal, TextInput, Alert,
+  StyleSheet, StatusBar, Modal, TextInput, Alert, ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect, useNavigation } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS } from '@/constants/theme';
 import { Header } from '@/components/header';
@@ -11,27 +12,76 @@ import { NavBar } from '@/components/navbar';
 import { ShoppingItem } from '@/components/shopping-item';
 import { ShoppingCard } from '@/components/shopping-card';
 import { PageHeader } from '@/components/page-header';
+import {
+  listarListaDeCompras,
+  adicionarNaLista,
+  removerDaLista,
+  ItemLista,
+} from '@/services/api';
 
-// dados iniciais mockados
-const MOCK_ITEMS: ShoppingItem[] = [
-  { id: '1', name: 'Leite em pó', quantity: 2 },
-  { id: '2', name: 'Refrigerante', quantity: 2 },
-  { id: '3', name: 'Morango', quantity: 2 },
-];
+function mapearParaShoppingItem(item: ItemLista): ShoppingItem {
+  return {
+    id: String(item.id),
+    name: item.nome,
+    quantity: item.quantidade,
+    observation: item.observacao ?? undefined,
+  };
+}
+
+const NOVO_PREFIXO = 'novo-';
 
 export default function ListaScreen() {
-  const [items, setItems] = useState<ShoppingItem[]>(MOCK_ITEMS);
+  const navigation = useNavigation();
+  const [items, setItems] = useState<ShoppingItem[]>([]);
+  const [removidos, setRemovidos] = useState<number[]>([]);
+  const [carregando, setCarregando] = useState(true);
+  const [salvando, setSalvando] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [newItemName, setNewItemName] = useState('');
   const [newItemQty, setNewItemQty] = useState('1');
   const [newItemObs, setNewItemObs] = useState('');
 
-  // remove um item da lista
+  const alterada = removidos.length > 0 || items.some(i => i.id.startsWith(NOVO_PREFIXO));
+  const alteradaRef = useRef(false);
+  alteradaRef.current = alterada;
+
+  async function carregarLista() {
+    try {
+      const { itens } = await listarListaDeCompras();
+      setItems(itens.map(mapearParaShoppingItem));
+      setRemovidos([]);
+    } catch (err) {
+      console.error('Erro ao carregar lista de compras:', err);
+    } finally {
+      setCarregando(false);
+    }
+  }
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!alteradaRef.current) carregarLista();
+      else setCarregando(false);
+    }, []),
+  );
+
+  useEffect(() => {
+    return navigation.addListener('beforeRemove', (e) => {
+      if (!alteradaRef.current) return;
+      e.preventDefault();
+      Alert.alert('Alterações não salvas', 'Deseja sair sem salvar a lista de compras?', [
+        { text: 'Continuar editando', style: 'cancel' },
+        { text: 'Sair sem salvar', style: 'destructive', onPress: () => navigation.dispatch(e.data.action) },
+      ]);
+    });
+  }, [navigation]);
+
+  // remove um item da lista 
   function handleRemoveItem(id: string) {
+    if (!id.startsWith(NOVO_PREFIXO)) setRemovidos(prev => [...prev, Number(id)]);
     setItems(prev => prev.filter(item => item.id !== id));
   }
 
-  // adiciona um novo item na lista
+  // adiciona um novo item na lista 
   function handleAddItem() {
     if (!newItemName.trim()) {
       Alert.alert('Atenção', 'Informe o nome do produto.');
@@ -41,14 +91,15 @@ export default function ListaScreen() {
     const qty = parseInt(newItemQty, 10);
     const validQty = isNaN(qty) || qty <= 0 ? 1 : qty;
 
-    const newItem: ShoppingItem = {
-      id: Date.now().toString(),
-      name: newItemName.trim(),
-      quantity: validQty,
-      observation: newItemObs.trim() ? newItemObs.trim() : undefined,
-    };
-
-    setItems(prev => [...prev, newItem]);
+    setItems(prev => [
+      ...prev,
+      {
+        id: `${NOVO_PREFIXO}${Date.now()}`,
+        name: newItemName.trim(),
+        quantity: validQty,
+        observation: newItemObs.trim() || undefined,
+      },
+    ]);
     setNewItemName('');
     setNewItemQty('1');
     setNewItemObs('');
@@ -67,15 +118,47 @@ export default function ListaScreen() {
         {
           text: 'Apagar',
           style: 'destructive',
-          onPress: () => setItems([]),
+          onPress: () => {
+            const gravados = items.filter(i => !i.id.startsWith(NOVO_PREFIXO)).map(i => Number(i.id));
+            setRemovidos(prev => [...prev, ...gravados]);
+            setItems([]);
+          },
         },
       ]
     );
   }
 
-  // salva a lista
-  function handleSaveList() {
-    Alert.alert('Sucesso', 'Lista de compras salva com sucesso!');
+  //  remove o que foi tirado e adiciona o que é novo
+  async function handleSaveList() {
+    if (!alterada) {
+      Alert.alert('Lista de compras', 'Não há alterações para salvar.');
+      return;
+    }
+
+    setSalvando(true);
+    try {
+      for (const id of removidos) {
+        try {
+          await removerDaLista(id);
+        } catch (err) {
+          console.warn('Item já não existia na lista:', id, err);
+        }
+      }
+      for (const item of items.filter(i => i.id.startsWith(NOVO_PREFIXO))) {
+        await adicionarNaLista({
+          nome: item.name,
+          quantidade: item.quantity,
+          observacao: item.observation,
+        });
+      }
+      Alert.alert('Sucesso', 'Lista de compras salva com sucesso!');
+    } catch (err) {
+      console.error('Erro ao salvar a lista:', err);
+      Alert.alert('Erro', 'Não foi possível salvar toda a lista. Confira os itens e tente novamente.');
+    } finally {
+      await carregarLista();
+      setSalvando(false);
+    }
   }
 
   return (
@@ -92,7 +175,7 @@ export default function ListaScreen() {
       >
         {/* título e subtítulo */}
         <Text style={styles.title}>Lista de Compras</Text>
-        <Text style={styles.subtitle}>Lorem ipsum dolor sit amet</Text>
+        <Text style={styles.subtitle}>Os produtos que você precisa comprar. Toque em Salvar para gravar as alterações.</Text>
 
         {/* botão adicionar */}
         <TouchableOpacity
@@ -105,7 +188,11 @@ export default function ListaScreen() {
         </TouchableOpacity>
 
         {/* bloco de notas com os produtos */}
-        <ShoppingCard items={items} onRemove={handleRemoveItem} minLines={11} />
+        {carregando ? (
+          <ActivityIndicator color={COLORS.green} style={{ marginVertical: 32 }} />
+        ) : (
+          <ShoppingCard items={items} onRemove={handleRemoveItem} minLines={11} />
+        )}
 
         {/* botões de ação na parte inferior */}
         <View style={styles.actionRow}>
@@ -118,11 +205,12 @@ export default function ListaScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.saveBtn}
+            style={[styles.saveBtn, (salvando || !alterada) && { opacity: 0.6 }]}
             onPress={handleSaveList}
             activeOpacity={0.85}
+            disabled={salvando}
           >
-            <Text style={styles.actionBtnText}>Salvar</Text>
+            <Text style={styles.actionBtnText}>{salvando ? 'Salvando...' : 'Salvar'}</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>

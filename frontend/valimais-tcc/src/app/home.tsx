@@ -1,30 +1,58 @@
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, StatusBar } from 'react-native';
+import { useState, useCallback, useMemo } from 'react';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, StatusBar, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import { COLORS, getCategoryIcon } from '@/constants/theme';
+import { useRouter, useFocusEffect } from 'expo-router';
+import { listarDespensa, ItemDespensa } from '@/services/api';
+import { calcularDashboard, diasParaVencer, formatarDataExibicao, paramsDetalhe } from '@/utils/despensa';
+import { COLORS } from '@/constants/theme';
 import { Header } from '@/components/header';
 import { NavBar } from '@/components/navbar';
 import { MenuCard } from '@/components/menu-card';
+import { AddProductModal } from '@/components/add-product-modal';
 import { StatCard } from '@/components/stat-card';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
-// dados mockados para o frontend
-const PRODUTOS_EXP = [
-    { id: 'h1', name: 'Leite UHT Integral', date: '10/01/2026', category: 'Laticínios', imageUrl: 'https://images.unsplash.com/photo-1550583724-b2692b85b150?w=200&q=80' },
-    { id: 'h2', name: 'Ovo 12 unid.', date: '10/01/2026', category: 'Mercearia', imageUrl: 'https://images.unsplash.com/photo-1587486913049-53fc88980cfc?w=200&q=80' },
-    { id: 'h3', name: 'Banana', date: '10/01/2026', category: 'Hortifrúti', imageUrl: 'https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?w=200&q=80' },
-    { id: 'h4', name: 'Bolo de Chocolate', date: '10/01/2026', category: 'Mercearia', imageUrl: '' },
-];
+const DIAS_PROXIMO_VENCIMENTO = 7;
+const MAX_PRODUTOS_EXP = 4;
 
-const DASH_STATUS = [
-    { iconName: getCategoryIcon('Hortifrúti'), label: 'Hortifrutti', value: '12 itens' },
-    { iconName: getCategoryIcon('Laticínios'), label: 'Laticínios', value: '5 itens' },
-    { iconName: getCategoryIcon('Mercearia'), label: 'Mercearia', value: '28 itens' },
-    { iconName: getCategoryIcon('Congelados'), label: 'Congelados', value: '10 itens' },
-];
+type ProdutoExp = { item: ItemDespensa; dias: number };
+
+// itens ativos que vencem em até 7 dias (os já vencidos ficam de fora), do mais próximo ao mais distante
+function selecionarProximosAoVencimento(itens: ItemDespensa[]): ProdutoExp[] {
+    return itens
+        .filter(i => i.status !== 'consumido' && i.status !== 'descartado')
+        .map(item => ({ item, dias: diasParaVencer(item.validade) }))
+        .filter((x): x is ProdutoExp => x.dias !== null && x.dias >= 0 && x.dias <= DIAS_PROXIMO_VENCIMENTO)
+        .sort((a, b) => a.dias - b.dias);
+}
+
+const MAX_CATEGORIAS_HOME = 4;
 
 export default function HomeScreen() {
     const router = useRouter();
+    const [itens, setItens] = useState<ItemDespensa[]>([]);
+    const [addModalVisible, setAddModalVisible] = useState(false);
+    const [carregando, setCarregando] = useState(true);
+
+    useFocusEffect(
+        useCallback(() => {
+            let ativo = true;
+            (async () => {
+                try {
+                    const { itens } = await listarDespensa();
+                    if (ativo) setItens(itens);
+                } catch (err) {
+                    console.error('Erro ao carregar produtos próximos ao vencimento:', err);
+                } finally {
+                    if (ativo) setCarregando(false);
+                }
+            })();
+            return () => { ativo = false; };
+        }, []),
+    );
+
+    const proximos = useMemo(() => selecionarProximosAoVencimento(itens), [itens]);
+    const dash = useMemo(() => calcularDashboard(itens), [itens]);
 
     return (
         <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -48,30 +76,31 @@ export default function HomeScreen() {
                         style={styles.pin}
                     />
                     <Text style={styles.expiringTitle}>Produtos próximos ao vencimento</Text>
-                    {PRODUTOS_EXP.map((product, index) => (
-                        <TouchableOpacity
-                            key={index}
-                            style={styles.expiringRow}
-                            activeOpacity={0.75}
-                            onPress={() => router.push({
-                                pathname: '/produto-detalhe',
-                                params: {
-                                    id: product.id,
-                                    name: product.name,
-                                    category: product.category,
-                                    quantity: '1',
-                                    unit: 'unidade',
-                                    validade: product.date,
-                                    status: 'expira_breve',
-                                    imageUrl: product.imageUrl ?? '',
-                                },
-                            })}
-                        >
-                            <Text style={styles.expiringName}>{product.name}</Text>
-                            <Text style={styles.expiringDate}>{product.date}</Text>
-                        </TouchableOpacity>
-                    ))}
-                    <TouchableOpacity style={styles.verMaisBtn} activeOpacity={0.8}>
+                    {carregando ? (
+                        <ActivityIndicator color={COLORS.white} style={{ marginVertical: 8 }} />
+                    ) : proximos.length === 0 ? (
+                        <Text style={styles.expiringName}>Nenhum produto próximo ao vencimento.</Text>
+                    ) : (
+                        proximos.slice(0, MAX_PRODUTOS_EXP).map(({ item, dias }) => (
+                            <TouchableOpacity
+                                key={item.id}
+                                style={styles.expiringRow}
+                                activeOpacity={0.75}
+                                onPress={() => router.push({
+                                    pathname: '/produto-detalhe',
+                                    params: paramsDetalhe(item, 'expira_breve'),
+                                })}
+                            >
+                                <Text style={styles.expiringName}>{item.Produto?.nome ?? 'Produto'}</Text>
+                                <Text style={styles.expiringDate}>{formatarDataExibicao(item.validade)}</Text>
+                            </TouchableOpacity>
+                        ))
+                    )}
+                    <TouchableOpacity
+                        style={styles.verMaisBtn}
+                        activeOpacity={0.8}
+                        onPress={() => router.push('/despensa')}
+                    >
                         <Text style={styles.verMaisText}>Ver mais</Text>
                     </TouchableOpacity>
                 </View>
@@ -99,7 +128,7 @@ export default function HomeScreen() {
                             iconName="plus-circle"
                             title="Adicionar à despensa"
                             description="Cadastre novo item"
-                            onPress={() => { }}
+                            onPress={() => setAddModalVisible(true)}
                             style={styles.actionCardHalf}
                         />
                         <MenuCard
@@ -131,17 +160,17 @@ export default function HomeScreen() {
                     <View style={styles.dashboardBody}>
                         <View style={styles.totalBlock}>
                             <Text style={styles.totalLabel}>Itens na Despensa</Text>
-                            <Text style={styles.totalNumber}>47</Text>
+                            <Text style={styles.totalNumber}>{dash.total}</Text>
                             <Text style={styles.totalSub}>Total registrados</Text>
                         </View>
 
                         <View style={styles.statGrid}>
-                            {DASH_STATUS.map((stat, index) => (
+                            {dash.categorias.slice(0, MAX_CATEGORIAS_HOME).map((cat) => (
                                 <StatCard
-                                    key={index}
-                                    iconName={stat.iconName}
-                                    label={stat.label}
-                                    value={stat.value}
+                                    key={cat.label}
+                                    iconName={cat.icon}
+                                    label={cat.label}
+                                    value={`${cat.count} ${cat.count === 1 ? 'item' : 'itens'}`}
                                     style={styles.statCardItem}
                                 />
                             ))}
@@ -151,6 +180,8 @@ export default function HomeScreen() {
             </ScrollView>
 
             <NavBar />
+
+            <AddProductModal visible={addModalVisible} onClose={() => setAddModalVisible(false)} />
         </SafeAreaView>
     );
 }

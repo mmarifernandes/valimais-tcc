@@ -1,4 +1,6 @@
-import { obterToken } from './storage';
+import { Alert } from 'react-native';
+import { router } from 'expo-router';
+import { obterToken, logout } from './storage';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
@@ -29,8 +31,30 @@ export type ItemDespensa = {
   validade?: string;
   quantidade: number;
   status?: string;
+  createdAt?: string;
+  updatedAt?: string;
   Produto?: Produto;
 };
+
+let sessaoExpirada = false;
+
+async function request(url: string, init?: RequestInit): Promise<Response> {
+  const response = await fetch(url, init);
+  const enviouToken = !!(init?.headers as Record<string, string> | undefined)?.Authorization;
+
+  if (response.status === 401 && enviouToken) {
+    if (!sessaoExpirada) {
+      sessaoExpirada = true;
+      await logout();
+      Alert.alert('Sessão expirada', 'Faça login novamente para continuar.');
+      router.replace('/login');
+      setTimeout(() => { sessaoExpirada = false; }, 2000);
+    }
+    throw new Error('Sessão expirada. Faça login novamente.');
+  }
+
+  return response;
+}
 
 async function authHeaders() {
   const token = await obterToken();
@@ -77,7 +101,7 @@ export async function Login(email: string, senha: string): Promise<AuthPayload> 
 
 export async function buscarProdutoPorBarcode(barcode: string): Promise<{ produto: Produto; origem: string }> {
   const headers = await authHeaders();
-  const response = await fetch(`${API_URL}/produtos/barcode/${barcode}`, { headers });
+  const response = await request(`${API_URL}/produtos/barcode/${barcode}`, { headers });
 
   const data = await response.json();
 
@@ -106,7 +130,7 @@ export type AdicionarDespensaPayload = {
 
 export async function adicionarNaDespensa(payload: AdicionarDespensaPayload): Promise<{ despensa: ItemDespensa; produto: Produto }> {
   const headers = await authHeaders();
-  const response = await fetch(`${API_URL}/produtos/despensa`, {
+  const response = await request(`${API_URL}/produtos/despensa`, {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
@@ -123,7 +147,7 @@ export async function adicionarNaDespensa(payload: AdicionarDespensaPayload): Pr
 
 export async function listarDespensa(): Promise<{ itens: ItemDespensa[] }> {
   const headers = await authHeaders();
-  const response = await fetch(`${API_URL}/produtos/despensa`, { headers });
+  const response = await request(`${API_URL}/produtos/despensa`, { headers });
 
   const data = await response.json();
 
@@ -136,10 +160,15 @@ export async function listarDespensa(): Promise<{ itens: ItemDespensa[] }> {
 
 export async function atualizarItemDespensa(
   id: number,
-  payload: { validade?: string; quantidade?: number; status?: string }
+  payload: {
+    validade?: string;
+    quantidade?: number;
+    status?: string;
+    produto?: Partial<Pick<Produto, 'nome' | 'marca' | 'categoria' | 'alergenos' | 'ingredientes_text'>>;
+  }
 ): Promise<{ despensa: ItemDespensa }> {
   const headers = await authHeaders();
-  const response = await fetch(`${API_URL}/produtos/despensa/${id}`, {
+  const response = await request(`${API_URL}/produtos/despensa/${id}`, {
     method: 'PUT',
     headers,
     body: JSON.stringify(payload),
@@ -156,7 +185,7 @@ export async function atualizarItemDespensa(
 
 export async function removerItemDespensa(id: number): Promise<void> {
   const headers = await authHeaders();
-  const response = await fetch(`${API_URL}/produtos/despensa/${id}`, {
+  const response = await request(`${API_URL}/produtos/despensa/${id}`, {
     method: 'DELETE',
     headers,
   });
@@ -165,4 +194,151 @@ export async function removerItemDespensa(id: number): Promise<void> {
     const data = await response.json();
     throw new Error(data.error || 'Erro ao remover item da despensa.');
   }
+}
+
+export type ItemLista = {
+  id: number;
+  usuario_id: number;
+  produto_codigo_barras?: string | null;
+  nome: string;
+  quantidade: number;
+  observacao?: string | null;
+  comprado: boolean;
+};
+
+export async function listarListaDeCompras(): Promise<{ itens: ItemLista[] }> {
+  const headers = await authHeaders();
+  const response = await request(`${API_URL}/lista`, { headers });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error || 'Erro ao listar lista de compras.');
+  }
+
+  return data;
+}
+
+export async function adicionarNaLista(
+  payload: { nome: string; quantidade?: number; observacao?: string }
+): Promise<{ item: ItemLista }> {
+  const headers = await authHeaders();
+  const response = await request(`${API_URL}/lista`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error || 'Erro ao adicionar item na lista.');
+  }
+
+  return data;
+}
+
+// adiciona à lista um item da despensa (a despensa não é alterada)
+export async function adicionarDaDespensaNaLista(
+  despensaId: number
+): Promise<{ item: ItemLista; jaExistia: boolean }> {
+  const headers = await authHeaders();
+  const response = await request(`${API_URL}/lista/despensa/${despensaId}`, {
+    method: 'POST',
+    headers,
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error || 'Erro ao adicionar produto na lista.');
+  }
+
+  return data;
+}
+
+export async function removerDaLista(id: number): Promise<void> {
+  const headers = await authHeaders();
+  const response = await request(`${API_URL}/lista/${id}`, { method: 'DELETE', headers });
+
+  if (!response.ok) {
+    const data = await response.json();
+    throw new Error(data.error || 'Erro ao remover item da lista.');
+  }
+}
+
+export type ReceitaSalva = {
+  id: number;
+  usuario_id: number;
+  titulo: string;
+  conteudo?: string | null;
+  ingredientes?: string | null;
+  createdAt?: string;
+};
+
+export async function listarReceitas(): Promise<{ receitas: ReceitaSalva[] }> {
+  const headers = await authHeaders();
+  const response = await request(`${API_URL}/receitas`, { headers });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error || 'Erro ao listar receitas.');
+  }
+
+  return data;
+}
+
+export async function salvarReceita(
+  payload: { titulo: string; conteudo?: string; ingredientes?: string }
+): Promise<{ receita: ReceitaSalva }> {
+  const headers = await authHeaders();
+  const response = await request(`${API_URL}/receitas`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error || 'Erro ao salvar receita.');
+  }
+
+  return data;
+}
+
+export async function removerReceita(id: number): Promise<void> {
+  const headers = await authHeaders();
+  const response = await request(`${API_URL}/receitas/${id}`, { method: 'DELETE', headers });
+
+  if (!response.ok) {
+    const data = await response.json();
+    throw new Error(data.error || 'Erro ao remover receita.');
+  }
+}
+
+export type ReceitaGerada = {
+  name: string;
+  timeMin: number;
+  difficulty: string;
+  ingredients: string[];
+  steps: { title: string; description: string }[];
+};
+
+export async function gerarReceitaComIA(itens: number[]): Promise<{ receita: ReceitaGerada }> {
+  const headers = await authHeaders();
+  const response = await request(`${API_URL}/receitas/gerar`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ itens }),
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error || 'Erro ao gerar receita.');
+  }
+
+  return data;
 }

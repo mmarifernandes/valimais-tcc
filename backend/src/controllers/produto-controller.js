@@ -104,17 +104,33 @@ const listarDespensa = async (req, res, next) => {
   }
 };
 
+// campos do produto que o usuário pode corrigir ao editar um item da despensa
+const CAMPOS_PRODUTO_EDITAVEIS = ['nome', 'marca', 'categoria', 'alergenos', 'ingredientes_text'];
+
 // PUT /api/despensa/:id
-// atualiza um item da despensa (validade, quantidade, status)
+// atualiza um item da despensa (validade, quantidade, status) 
 const atualizarItemDespensa = async (req, res, next) => {
   try {
     const { id } = req.params;
     const usuario_id = req.usuario.id;
-    const { validade, quantidade, status } = req.body;
+    const { validade, quantidade, status, produto } = req.body;
 
     const item = await Despensa.findOne({ where: { id, usuario_id } });
     if (!item) {
       return res.status(404).json({ error: 'Item não encontrado na despensa.' });
+    }
+
+    if (produto) {
+      const dados = {};
+      for (const campo of CAMPOS_PRODUTO_EDITAVEIS) {
+        if (produto[campo] !== undefined) dados[campo] = String(produto[campo]).trim() || null;
+      }
+      if ('nome' in dados && !dados.nome) {
+        return res.status(400).json({ error: 'O nome do produto não pode ficar vazio.' });
+      }
+      if (Object.keys(dados).length > 0) {
+        await Produto.update(dados, { where: { codigo_barras: item.produto_codigo_barras } });
+      }
     }
 
     await item.update({ validade, quantidade, status });
