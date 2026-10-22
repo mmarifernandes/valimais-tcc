@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { COLORS } from '@/constants/theme';
 import { Header } from '@/components/header';
 import { PageHeader } from '@/components/page-header';
@@ -28,6 +29,8 @@ const MODE_TITLES: Record<string, string> = {
   editar: 'Editar Produto',
   confirmar: 'Confirmar Produto',
 };
+
+const codigoManual = () => `manual-${Date.now()}`;
 
 export default function ProdutoFormScreen() {
   const router = useRouter();
@@ -67,6 +70,7 @@ export default function ProdutoFormScreen() {
   const [allergens, setAllergens] = useState(params.allergens ?? '');
   const [newIngredient, setNewIngredient] = useState('');
   const [validadeError, setValidadeError] = useState(false);
+  const [mostrarPicker, setMostrarPicker] = useState(false);
   const [salvando, setSalvando] = useState(false);
 
   function addIngredient() {
@@ -80,13 +84,27 @@ export default function ProdutoFormScreen() {
     setIngredients(prev => prev.filter((_, i) => i !== idx));
   }
 
-  // aplica mascara DD/MM/AAAA enquanto o usuario digita
-  function formatarData(texto: string): string {
-    // remove tudo que nao for digito
-    const numeros = texto.replace(/\D/g, '').slice(0, 8);
-    if (numeros.length <= 2) return numeros;
-    if (numeros.length <= 4) return `${numeros.slice(0, 2)}/${numeros.slice(2)}`;
-    return `${numeros.slice(0, 2)}/${numeros.slice(2, 4)}/${numeros.slice(4)}`;
+  // DD/MM/AAAA
+  function dataParaTexto(data: Date): string {
+    const dd = String(data.getDate()).padStart(2, '0');
+    const mm = String(data.getMonth() + 1).padStart(2, '0');
+    return `${dd}/${mm}/${data.getFullYear()}`;
+  }
+
+
+  function textoParaData(texto: string): Date {
+    const iso = converterParaISO(texto);
+    if (!iso) return new Date();
+    const [a, m, d] = iso.split('-').map(Number);
+    return new Date(a, m - 1, d);
+  }
+
+  function aoSelecionarData(event: DateTimePickerEvent, data?: Date) {
+    setMostrarPicker(false);
+    if (event.type === 'set' && data) {
+      setValidade(dataParaTexto(data));
+      setValidadeError(false);
+    }
   }
 
   function converterParaISO(data: string): string | null {
@@ -182,7 +200,7 @@ export default function ProdutoFormScreen() {
     try {
       await adicionarNaDespensa({
         // se veio do scanner, mantém o código lido; senão gera um identificador próprio
-        codigo_barras: params.codigo_barras || `manual-${Date.now()}`,
+        codigo_barras: params.codigo_barras || codigoManual(),
         nome: nome.trim(),
         marca: marca || undefined,
         imagem_url: imageUrl || undefined,
@@ -311,17 +329,24 @@ export default function ProdutoFormScreen() {
                   Data de Validade <Text style={styles.required}>*</Text>
                 </Text>
               </View>
-              <TextInput
+              <TouchableOpacity
                 style={[styles.input, validadeError && styles.inputError]}
-                placeholder="DD/MM/AAAA"
-                placeholderTextColor={COLORS.lightGray}
-                value={validade}
-                onChangeText={t => { setValidade(formatarData(t)); setValidadeError(false); }}
-                keyboardType="number-pad"
-                maxLength={10}
-              />
+                onPress={() => setMostrarPicker(true)}
+                activeOpacity={0.75}
+              >
+                <Text style={{ fontFamily: 'Roboto_400Regular', fontSize: 14, color: validade ? COLORS.black : COLORS.lightGray }}>
+                  {validade || 'Selecionar data'}
+                </Text>
+              </TouchableOpacity>
+              {mostrarPicker && (
+                <DateTimePicker
+                  value={textoParaData(validade)}
+                  mode="date"
+                  onChange={aoSelecionarData}
+                />
+              )}
               {validadeError && (
-                <Text style={styles.errorText}>Data inválida (DD/MM/AAAA)</Text>
+                <Text style={styles.errorText}>Selecione a data de validade</Text>
               )}
             </View>
           </View>

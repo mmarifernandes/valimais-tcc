@@ -15,7 +15,11 @@
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.CAMERA"
+      ],
+      "package": "com.anonymous.valimaistcc"
     },
     "web": {
       "output": "static",
@@ -29,11 +33,24 @@
           "cameraPermission": "O ValiMais usa a câmera para ler o código de barras dos produtos.",
           "recordAudioAndroid": false
         }
+      ],
+      "@react-native-community/datetimepicker",
+      [
+        "expo-notifications",
+        {
+          "color": "#4AAD0E"
+        }
       ]
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "b2a7c519-8026-49a2-8dec-b5fc5ec833c0"
+      }
     }
   }
 }

@@ -1,6 +1,7 @@
 import { Alert } from 'react-native';
 import { router } from 'expo-router';
 import { obterToken, logout } from './storage';
+import { agendarNotificacoesItem, cancelarNotificacoesItem, sincronizarNotificacoes } from './notificacoes';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
@@ -35,6 +36,9 @@ export type ItemDespensa = {
   updatedAt?: string;
   Produto?: Produto;
 };
+
+// nome dos itens da despensa, usado no texto das notificacoes quando so o item chega do servidor
+const nomesItens = new Map<number, string>();
 
 let sessaoExpirada = false;
 
@@ -142,6 +146,10 @@ export async function adicionarNaDespensa(payload: AdicionarDespensaPayload): Pr
     throw new Error(data.error || 'Erro ao adicionar produto na despensa.');
   }
 
+  // avisos de validade (1 semana e 1 dia antes) agendados assim que o produto entra na despensa
+  nomesItens.set(data.despensa.id, data.produto.nome);
+  await agendarNotificacoesItem({ id: data.despensa.id, nome: data.produto.nome, validade: data.despensa.validade });
+
   return data;
 }
 
@@ -154,6 +162,9 @@ export async function listarDespensa(): Promise<{ itens: ItemDespensa[] }> {
   if (!response.ok) {
     throw new Error(data.error || 'Erro ao listar despensa.');
   }
+
+  data.itens.forEach((i: ItemDespensa) => nomesItens.set(i.id, i.Produto?.nome ?? 'Produto'));
+  await sincronizarNotificacoes(data.itens);
 
   return data;
 }
@@ -180,6 +191,18 @@ export async function atualizarItemDespensa(
     throw new Error(data.error || 'Erro ao atualizar item da despensa.');
   }
 
+  // a resposta traz so o item; o nome (possivelmente editado) vem do payload ou do cache da ultima listagem
+  const item = data.despensa as ItemDespensa;
+  if (item.status && ['consumido', 'descartado'].includes(item.status)) {
+    await cancelarNotificacoesItem(item.id);
+  } else {
+    await agendarNotificacoesItem({
+      id: item.id,
+      nome: payload.produto?.nome ?? nomesItens.get(item.id) ?? 'Produto',
+      validade: item.validade,
+    });
+  }
+
   return data;
 }
 
@@ -194,6 +217,9 @@ export async function removerItemDespensa(id: number): Promise<void> {
     const data = await response.json();
     throw new Error(data.error || 'Erro ao remover item da despensa.');
   }
+
+  nomesItens.delete(id);
+  await cancelarNotificacoesItem(id);
 }
 
 export type ItemLista = {

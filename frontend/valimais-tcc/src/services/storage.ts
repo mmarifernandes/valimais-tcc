@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { cancelarNotificacoes } from './notificacoes';
 
 const TOKEN_KEY = '@valimais:token';
 const USUARIO_KEY = '@valimais:usuario';
@@ -16,6 +17,7 @@ export const obterUsuario = async () => {
 export const removerUsuario = () => AsyncStorage.removeItem(USUARIO_KEY);
 
 export const logout = async () => {
+  await cancelarNotificacoes();
   await removerToken();
   await removerUsuario();
 };

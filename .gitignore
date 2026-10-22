@@ -23,3 +23,6 @@ out/
 # OS
 .DS_Store
 Thumbs.db
+
+# Casos de teste do TCC (documento local)
+casos-de-teste*.tex
