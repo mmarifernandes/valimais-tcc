@@ -129,7 +129,7 @@ export function ProductCard({ product, onMarkAs, onDelete }: ProductCardProps) {
             {/* cabeçalho do menu com X para fechar */}
             <View style={styles.dropdownHeader}>
               <Text style={styles.dropdownTitle} numberOfLines={1}>
-                Ações — {product.name}
+                Ações | {product.name}
               </Text>
               <TouchableOpacity
                 onPress={() => setMenuOpen(false)}

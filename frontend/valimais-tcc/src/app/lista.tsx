@@ -191,7 +191,7 @@ export default function ListaScreen() {
         {carregando ? (
           <ActivityIndicator color={COLORS.green} style={{ marginVertical: 32 }} />
         ) : (
-          <ShoppingCard items={items} onRemove={handleRemoveItem} minLines={11} />
+          <ShoppingCard items={items} onRemove={handleRemoveItem} minLines={6} />
         )}
 
         {/* botões de ação na parte inferior */}
