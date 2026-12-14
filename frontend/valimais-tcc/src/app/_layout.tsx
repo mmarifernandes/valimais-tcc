@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { useFonts, Roboto_400Regular, Roboto_700Bold } from '@expo-google-fonts/roboto';
+import { configurarNotificacoes } from '@/services/notificacoes';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -10,6 +11,10 @@ export default function RootLayout() {
     Roboto_400Regular,
     Roboto_700Bold,
   });
+
+  useEffect(() => {
+    configurarNotificacoes().catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (fontsLoaded) {

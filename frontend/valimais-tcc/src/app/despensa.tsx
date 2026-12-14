@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity,
   StyleSheet, StatusBar, TextInput, Modal, ActivityIndicator,
@@ -10,26 +10,11 @@ import { COLORS } from '@/constants/theme';
 import { Header } from '@/components/header';
 import { NavBar } from '@/components/navbar';
 import { PageHeader } from '@/components/page-header';
+import { AddProductModal } from '@/components/add-product-modal';
 import { ProductCard, Product, ProductStatus } from '@/components/product-card';
 import { listarDespensa, atualizarItemDespensa, removerItemDespensa, ItemDespensa } from '@/services/api';
 
-// calcula status automaticamente pela data de validade (YYYY-MM-DD)
-function calcularStatus(validade?: string): ProductStatus {
-  if (!validade) return 'ativo';
-  const hoje = new Date();
-  hoje.setHours(0, 0, 0, 0);
-  const exp = new Date(validade + 'T00:00:00');
-  const diffDias = Math.ceil((exp.getTime() - hoje.getTime()) / (1000 * 60 * 60 * 24));
-  if (diffDias < 0) return 'expirado';
-  if (diffDias <= 7) return 'expira_breve';
-  return 'ativo';
-}
-
-function formatarDataExibicao(data?: string): string {
-  if (!data) return '—';
-  const [a, m, d] = data.split('-');
-  return `${d}/${m}/${a}`;
-}
+import { calcularStatus, formatarDataExibicao } from '@/utils/despensa';
 
 function mapearParaProduct(item: ItemDespensa): Product {
   // status salvo tem prioridade se for consumido ou descartado;
@@ -56,12 +41,24 @@ function mapearParaProduct(item: ItemDespensa): Product {
   } as Product;
 }
 
+const STATUS_FILTROS: { value: ProductStatus | 'todos'; label: string }[] = [
+  { value: 'todos', label: 'Todos' },
+  { value: 'ativo', label: 'Ativos' },
+  { value: 'expira_breve', label: 'Expira em breve' },
+  { value: 'expirado', label: 'Vencidos' },
+  { value: 'consumido', label: 'Consumidos' },
+  { value: 'descartado', label: 'Descartados' },
+];
+
 export default function DespensaScreen() {
   const router = useRouter();
   const [products, setProducts] = useState<Product[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [search, setSearch] = useState('');
   const [addModalVisible, setAddModalVisible] = useState(false);
+  const [filterModalVisible, setFilterModalVisible] = useState(false);
+  const [statusFiltro, setStatusFiltro] = useState<ProductStatus | 'todos'>('todos');
+  const [categoriaFiltro, setCategoriaFiltro] = useState<string | null>(null);
 
   const carregarDespensa = useCallback(async () => {
     try {
@@ -77,10 +74,24 @@ export default function DespensaScreen() {
 
   useEffect(() => { carregarDespensa(); }, [carregarDespensa]);
 
-  const filtered = products.filter(p =>
-    p.name.toLowerCase().includes(search.toLowerCase()) ||
-    (p.category && p.category.toLowerCase().includes(search.toLowerCase()))
+  const categoriasDisponiveis = useMemo(
+    () => [...new Set(products.map(p => p.category).filter((c): c is string => !!c))].sort(),
+    [products],
   );
+
+  const filtered = products.filter(p =>
+    (p.name.toLowerCase().includes(search.toLowerCase()) ||
+      (p.category && p.category.toLowerCase().includes(search.toLowerCase()))) &&
+    (statusFiltro === 'todos' || p.status === statusFiltro) &&
+    (categoriaFiltro === null || p.category === categoriaFiltro)
+  );
+
+  const filtrosAtivos = (statusFiltro !== 'todos' ? 1 : 0) + (categoriaFiltro !== null ? 1 : 0);
+
+  function limparFiltros() {
+    setStatusFiltro('todos');
+    setCategoriaFiltro(null);
+  }
 
   const total = products.length;
   const paraVencer = products.filter(p => p.status === 'expira_breve').length;
@@ -118,7 +129,7 @@ export default function DespensaScreen() {
       >
         {/* título */}
         <Text style={styles.title}>Despensa</Text>
-        <Text style={styles.subtitle}>Lorem ipsum dolor sit amet</Text>
+        <Text style={styles.subtitle}>Os produtos que você tem em casa e as validades de cada um.</Text>
 
         {/* busca + filtro */}
         <View style={styles.searchRow}>
@@ -132,8 +143,16 @@ export default function DespensaScreen() {
               onChangeText={setSearch}
             />
           </View>
-          <TouchableOpacity style={styles.filterBtn} activeOpacity={0.75}>
-            <MaterialCommunityIcons name="tune-variant" size={20} color={COLORS.textSecondary} />
+          <TouchableOpacity
+            style={[styles.filterBtn, filtrosAtivos > 0 && styles.filterBtnActive]}
+            activeOpacity={0.75}
+            onPress={() => setFilterModalVisible(true)}
+          >
+            <MaterialCommunityIcons
+              name="tune-variant"
+              size={20}
+              color={filtrosAtivos > 0 ? COLORS.white : COLORS.textSecondary}
+            />
           </TouchableOpacity>
         </View>
 
@@ -200,78 +219,82 @@ export default function DespensaScreen() {
 
       <NavBar />
 
-      {/* modal: adicionar produto */}
       <Modal
-        visible={addModalVisible}
+        visible={filterModalVisible}
         transparent
         animationType="fade"
-        onRequestClose={() => setAddModalVisible(false)}
+        onRequestClose={() => setFilterModalVisible(false)}
       >
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
-          onPress={() => setAddModalVisible(false)}
+          onPress={() => setFilterModalVisible(false)}
         >
           <TouchableOpacity style={styles.modalCard} activeOpacity={1}>
-            {/* header do modal */}
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Adicionar Produto</Text>
-              <TouchableOpacity onPress={() => setAddModalVisible(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Text style={styles.modalTitle}>Filtrar Produtos</Text>
+              <TouchableOpacity onPress={() => setFilterModalVisible(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                 <MaterialCommunityIcons name="close" size={20} color={COLORS.textSecondary} />
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.modalSubtitle}>
-              Como você gostaria de adicionar um novo produto à sua despensa?
-            </Text>
+            <Text style={styles.filterGroupTitle}>Status</Text>
+            <View style={styles.chipRow}>
+              {STATUS_FILTROS.map(f => (
+                <TouchableOpacity
+                  key={f.value}
+                  style={[styles.chip, statusFiltro === f.value && styles.chipActive]}
+                  onPress={() => setStatusFiltro(f.value)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.chipText, statusFiltro === f.value && styles.chipTextActive]}>{f.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
 
-            {/* opção: scanner */}
-            <TouchableOpacity
-              style={styles.modalOption}
-              activeOpacity={0.8}
-              onPress={() => {
-                setAddModalVisible(false);
-                router.push('/scanner');
-              }}
-            >
-              <View style={[styles.modalIconBox, { backgroundColor: COLORS.yellowLight }]}>
-                <MaterialCommunityIcons name="barcode-scan" size={26} color={COLORS.yellow} />
-              </View>
-              <View style={styles.modalOptionText}>
-                <Text style={styles.modalOptionTitle}>Escanear Código de Barras</Text>
-                <Text style={styles.modalOptionDesc}>Usar a câmera para adicionar rapidamente.</Text>
-              </View>
-            </TouchableOpacity>
+            {categoriasDisponiveis.length > 0 && (
+              <>
+                <Text style={styles.filterGroupTitle}>Categoria</Text>
+                <View style={styles.chipRow}>
+                  <TouchableOpacity
+                    style={[styles.chip, categoriaFiltro === null && styles.chipActive]}
+                    onPress={() => setCategoriaFiltro(null)}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={[styles.chipText, categoriaFiltro === null && styles.chipTextActive]}>Todas</Text>
+                  </TouchableOpacity>
+                  {categoriasDisponiveis.map(cat => (
+                    <TouchableOpacity
+                      key={cat}
+                      style={[styles.chip, categoriaFiltro === cat && styles.chipActive]}
+                      onPress={() => setCategoriaFiltro(cat)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[styles.chipText, categoriaFiltro === cat && styles.chipTextActive]}>{cat}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </>
+            )}
 
-            {/* opção: manual */}
-            <TouchableOpacity
-              style={styles.modalOption}
-              activeOpacity={0.8}
-              onPress={() => {
-                setAddModalVisible(false);
-                router.push({ pathname: '/produto-form', params: { mode: 'cadastrar' } });
-              }}
-            >
-              <View style={[styles.modalIconBox, { backgroundColor: COLORS.background }]}>
-                <MaterialCommunityIcons name="clipboard-edit-outline" size={26} color={COLORS.textSecondary} />
-              </View>
-              <View style={styles.modalOptionText}>
-                <Text style={styles.modalOptionTitle}>Cadastro Manual</Text>
-                <Text style={styles.modalOptionDesc}>Preencher os dados do produto.</Text>
-              </View>
-            </TouchableOpacity>
-
-            {/* botão cancelar */}
-            <TouchableOpacity
-              style={styles.modalCancelBtn}
-              onPress={() => setAddModalVisible(false)}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.modalCancelText}>Cancelar</Text>
-            </TouchableOpacity>
+            <View style={styles.filterActions}>
+              <TouchableOpacity onPress={limparFiltros} activeOpacity={0.7} disabled={filtrosAtivos === 0}>
+                <Text style={[styles.clearFiltersText, filtrosAtivos === 0 && { opacity: 0.4 }]}>Limpar filtros</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.applyBtn}
+                onPress={() => setFilterModalVisible(false)}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.modalCancelText}>Aplicar</Text>
+              </TouchableOpacity>
+            </View>
           </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
+
+      {/* modal: adicionar produto */}
+      <AddProductModal visible={addModalVisible} onClose={() => setAddModalVisible(false)} />
     </SafeAreaView>
   );
 }
@@ -334,6 +357,11 @@ const styles = StyleSheet.create({
     borderColor: COLORS.lightGray,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+
+  filterBtnActive: {
+    backgroundColor: COLORS.green,
+    borderColor: COLORS.green,
   },
 
   // botão adicionar
@@ -438,52 +466,59 @@ const styles = StyleSheet.create({
     fontSize: 17,
     color: COLORS.black,
   },
-  modalSubtitle: {
-    fontFamily: 'Roboto_400Regular',
-    fontSize: 13,
-    color: COLORS.textSecondary,
-    lineHeight: 19,
-  },
-  modalOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    paddingVertical: 10,
-    borderBottomWidth: 0.5,
-    borderBottomColor: COLORS.lightGray,
-  },
-  modalIconBox: {
-    width: 50,
-    height: 50,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalOptionText: {
-    flex: 1,
-    gap: 3,
-  },
-  modalOptionTitle: {
-    fontFamily: 'Roboto_700Bold',
-    fontSize: 14,
-    color: COLORS.black,
-  },
-  modalOptionDesc: {
-    fontFamily: 'Roboto_400Regular',
-    fontSize: 12,
-    color: COLORS.textSecondary,
-  },
-  modalCancelBtn: {
-    alignSelf: 'flex-end',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    backgroundColor: COLORS.red,
-    borderRadius: 20,
-    marginTop: 4,
-  },
   modalCancelText: {
     fontFamily: 'Roboto_700Bold',
     fontSize: 13,
     color: COLORS.white,
+  },
+
+  // modal filtro
+  filterGroupTitle: {
+    fontFamily: 'Roboto_700Bold',
+    fontSize: 13,
+    color: COLORS.black,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: COLORS.lightGray,
+    backgroundColor: COLORS.white,
+  },
+  chipActive: {
+    backgroundColor: COLORS.green,
+    borderColor: COLORS.green,
+  },
+  chipText: {
+    fontFamily: 'Roboto_400Regular',
+    fontSize: 12,
+    color: COLORS.textSecondary,
+  },
+  chipTextActive: {
+    color: COLORS.white,
+    fontFamily: 'Roboto_700Bold',
+  },
+  filterActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  clearFiltersText: {
+    fontFamily: 'Roboto_700Bold',
+    fontSize: 13,
+    color: COLORS.red,
+  },
+  applyBtn: {
+    paddingHorizontal: 24,
+    paddingVertical: 10,
+    backgroundColor: COLORS.green,
+    borderRadius: 20,
   },
 });

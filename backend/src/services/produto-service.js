@@ -1,5 +1,6 @@
 const axios = require('axios');
 const { Produto } = require('../models');
+const { normalizarCategoria, normalizarAlergenos } = require('../utils/normalizar-produto');
 
 const OPEN_FOOD_FACTS_URL = 'https://world.openfoodfacts.org/api/v2/product';
 
@@ -28,8 +29,9 @@ async function buscarProdutoPorBarcode(barcode) {
     nome: p.product_name || 'Produto sem nome',
     marca: p.brands || null,
     imagem_url: p.image_url || null,
-    categoria: p.categories || null,
-    alergenos: p.allergens || null,
+    // categoria e alérgenos chegam em vários idiomas e em listas longas: padroniza para o formato do app
+    categoria: normalizarCategoria(p.categories_tags, p.categories),
+    alergenos: normalizarAlergenos(p.allergens_tags?.length ? p.allergens_tags : p.allergens),
     ingredientes_text: p.ingredients_text || null,
     ingredientes_array: p.ingredients || [],
   });

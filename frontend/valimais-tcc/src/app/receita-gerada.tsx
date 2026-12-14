@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   View,
   Text,
@@ -14,50 +15,34 @@ import { COLORS } from '@/constants/theme';
 import { Header } from '@/components/header';
 import { NavBar } from '@/components/navbar';
 import { PageHeader } from '@/components/page-header';
-
-// dados mockados
-
-const MOCK_RECIPE = {
-  name: 'Omelete de Legumes',
-  timeMin: 15,
-  difficulty: 'Fácil',
-  ingredients: [
-    '3 Ovos orgânicos',
-    'Tomate',
-    'Queijo Mussarela',
-    'Cebola e alho a gosto',
-    'Sal, pimenta e azeite',
-  ],
-  steps: [
-    {
-      title: 'Preparo dos Vegetais',
-      description:
-        'Pique a abobrinha e o tomate em cubos pequenos. Pique finamente a cebola e o alho. Aqueça os talos ao desapar mais tortura.',
-    },
-    {
-      title: 'Refogar',
-      description:
-        'Em uma frigideira antiaderente, aqueça um fio de azeite. Refogar a cebola e o alho até cozinhar. Adicionar a abobrinha e o tomate e refogar por 3 minutos.',
-    },
-    {
-      title: 'Bater os Ovos',
-      description:
-        'Enquanto os vegetais refoguem, bata os ovos em uma tigela com um garfo. Tempere com sal e pimenta a gosto.',
-    },
-    {
-      title: 'Finalização',
-      description:
-        'Despeje os ovos batidos sobre os vegetais na frigideira. Cozinhe em fogo baixo até as bordas firmarem. Dobre ao meio e sirva quente.',
-    },
-  ],
-};
+import { salvarReceita } from '@/services/api';
+import { ReceitaDetalhe, receitaParaPayload } from '@/utils/receita';
 
 // screen
 
 export default function ReceitaGeradaScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ name?: string }>();
-  const recipe = MOCK_RECIPE;
+  // a receita chega serializada em `receita`; `salva` indica que já veio das receitas salvas
+  const params = useLocalSearchParams<{ receita?: string; salva?: string }>();
+  const jaSalva = params.salva === '1';
+  const recipe: ReceitaDetalhe = JSON.parse(params.receita ?? '{}');
+  const [salva, setSalva] = useState(jaSalva);
+  const [salvando, setSalvando] = useState(false);
+
+  async function handleSalvar() {
+    if (salva || salvando) return;
+    setSalvando(true);
+    try {
+      await salvarReceita(receitaParaPayload(recipe));
+      setSalva(true);
+      Alert.alert('Receita Salva!', `"${recipe.name}" foi salva com sucesso.`);
+    } catch (err) {
+      console.error('Erro ao salvar receita:', err);
+      Alert.alert('Erro', 'Não foi possível salvar a receita.');
+    } finally {
+      setSalvando(false);
+    }
+  }
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -65,7 +50,7 @@ export default function ReceitaGeradaScreen() {
 
       <Header />
 
-      <PageHeader title="Receita Gerada" />
+      <PageHeader title={jaSalva ? 'Receita' : 'Receita Gerada'} />
 
       <ScrollView
         style={styles.scroll}
@@ -105,14 +90,17 @@ export default function ReceitaGeradaScreen() {
         </View>
 
         {/* botão salvar receita */}
-        <TouchableOpacity
-          style={styles.saveBtn}
-          activeOpacity={0.85}
-          onPress={() => Alert.alert('Receita Salva!', `"${recipe.name}" foi salva com sucesso.`)}
-        >
-          <MaterialCommunityIcons name="bookmark-outline" size={20} color={COLORS.white} />
-          <Text style={styles.saveBtnText}>Salvar Receita</Text>
-        </TouchableOpacity>
+        {!jaSalva && (
+          <TouchableOpacity
+            style={[styles.saveBtn, salva && { opacity: 0.6 }]}
+            activeOpacity={0.85}
+            disabled={salva || salvando}
+            onPress={handleSalvar}
+          >
+            <MaterialCommunityIcons name={salva ? 'bookmark-check' : 'bookmark-outline'} size={20} color={COLORS.white} />
+            <Text style={styles.saveBtnText}>{salva ? 'Receita Salva' : 'Salvar Receita'}</Text>
+          </TouchableOpacity>
+        )}
 
         {/* seção modo de preparo */}
         <View style={styles.section}>

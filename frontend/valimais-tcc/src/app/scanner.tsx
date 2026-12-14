@@ -91,54 +91,53 @@ export default function ScannerScreen() {
         facing="back"
         onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
         barcodeScannerSettings={{ barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'code128', 'code39'] }}
-      >
-        <View style={styles.overlay}>
+      />
 
-          <SafeAreaView edges={['top']} style={styles.topBar}>
-            <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} activeOpacity={0.8}>
-              <MaterialCommunityIcons name="arrow-left" size={22} color={COLORS.white} />
-              <Text style={styles.backText}>Voltar</Text>
-            </TouchableOpacity>
-          </SafeAreaView>
+      <View style={styles.overlay}>
+        <SafeAreaView edges={['top']} style={styles.topBar}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} activeOpacity={0.8}>
+            <MaterialCommunityIcons name="arrow-left" size={22} color={COLORS.white} />
+            <Text style={styles.backText}>Voltar</Text>
+          </TouchableOpacity>
+        </SafeAreaView>
 
-          <View style={styles.viewfinderArea}>
-            <View style={styles.viewfinder}>
-              <View style={[styles.corner, styles.cornerTL]} />
-              <View style={[styles.corner, styles.cornerTR]} />
-              <View style={[styles.corner, styles.cornerBL]} />
-              <View style={[styles.corner, styles.cornerBR]} />
+        <View style={styles.viewfinderArea}>
+          <View style={styles.viewfinder}>
+            <View style={[styles.corner, styles.cornerTL]} />
+            <View style={[styles.corner, styles.cornerTR]} />
+            <View style={[styles.corner, styles.cornerBL]} />
+            <View style={[styles.corner, styles.cornerBR]} />
+          </View>
+
+          {carregando ? (
+            <View style={styles.loadingBox}>
+              <ActivityIndicator size="small" color={COLORS.green} />
+              <Text style={styles.loadingText}>Consultando produto...</Text>
             </View>
-
-            {carregando ? (
-              <View style={styles.loadingBox}>
-                <ActivityIndicator size="small" color={COLORS.green} />
-                <Text style={styles.loadingText}>Consultando produto...</Text>
-              </View>
-            ) : (
-              <Text style={styles.hint}>
-                Posicione o código de barras do{'\n'}produto ao centro.
-              </Text>
-            )}
-          </View>
-
-          {/* botão da câmera */}
-          <View style={styles.bottomBar}>
-            <TouchableOpacity
-              style={[styles.captureBtn, scanned && styles.captureBtnScanned]}
-              onPress={() => { setScanned(false); setCarregando(false); }}
-              activeOpacity={0.85}
-              disabled={carregando}
-            >
-              <MaterialCommunityIcons
-                name={scanned ? 'refresh' : 'camera'}
-                size={32}
-                color={COLORS.green}
-              />
-            </TouchableOpacity>
-          </View>
-
+          ) : (
+            <Text style={styles.hint}>
+              Posicione o código de barras do{'\n'}produto ao centro.
+            </Text>
+          )}
         </View>
-      </CameraView>
+
+        {/* botão da câmera */}
+        <View style={styles.bottomBar}>
+          <TouchableOpacity
+            style={[styles.captureBtn, scanned && styles.captureBtnScanned]}
+            onPress={() => { setScanned(false); setCarregando(false); }}
+            activeOpacity={0.85}
+            disabled={carregando}
+          >
+            <MaterialCommunityIcons
+              name={scanned ? 'refresh' : 'camera'}
+              size={32}
+              color={COLORS.green}
+            />
+          </TouchableOpacity>
+        </View>
+
+      </View>
     </View>
   );
 }
@@ -187,7 +186,7 @@ const styles = StyleSheet.create({
   },
 
   overlay: {
-    flex: 1,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.55)',
     justifyContent: 'space-between',
   },

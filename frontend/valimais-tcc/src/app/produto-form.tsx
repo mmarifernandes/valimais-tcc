@@ -15,11 +15,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { COLORS } from '@/constants/theme';
 import { Header } from '@/components/header';
 import { PageHeader } from '@/components/page-header';
 import { NavBar } from '@/components/navbar';
-import { adicionarNaDespensa } from '@/services/api';
+import { adicionarNaDespensa, atualizarItemDespensa } from '@/services/api';
 
 // mode: 'cadastrar' | 'editar' | 'confirmar'
 
@@ -28,6 +29,8 @@ const MODE_TITLES: Record<string, string> = {
   editar: 'Editar Produto',
   confirmar: 'Confirmar Produto',
 };
+
+const codigoManual = () => `manual-${Date.now()}`;
 
 export default function ProdutoFormScreen() {
   const router = useRouter();
@@ -54,10 +57,10 @@ export default function ProdutoFormScreen() {
   // form state pré-preenchido se vier params
   const [nome, setNome] = useState(params.name ?? '');
   const [marca, setMarca] = useState(params.brand ?? '');
-  const [categoria, setCategoria] = useState(params.category ?? '');
+  const [categoria, setCategoria] = useState(params.category === 'Sem categoria' ? '' : (params.category ?? ''));
   const [quantidade, setQuantidade] = useState(Number(params.quantity ?? 1));
   // validade: confirmar nunca vem preenchida; editar sim
-  const [validade, setValidade] = useState(isConfirm ? '' : (params.validade ?? ''));
+  const [validade, setValidade] = useState(isConfirm || params.validade === '—' ? '' : (params.validade ?? ''));
   const [imageUrl] = useState(params.imageUrl ?? '');
   const [ingredients, setIngredients] = useState<string[]>(
     params.ingredients && params.ingredients !== ''
@@ -67,6 +70,7 @@ export default function ProdutoFormScreen() {
   const [allergens, setAllergens] = useState(params.allergens ?? '');
   const [newIngredient, setNewIngredient] = useState('');
   const [validadeError, setValidadeError] = useState(false);
+  const [mostrarPicker, setMostrarPicker] = useState(false);
   const [salvando, setSalvando] = useState(false);
 
   function addIngredient() {
@@ -80,13 +84,27 @@ export default function ProdutoFormScreen() {
     setIngredients(prev => prev.filter((_, i) => i !== idx));
   }
 
-  // aplica mascara DD/MM/AAAA enquanto o usuario digita
-  function formatarData(texto: string): string {
-    // remove tudo que nao for digito
-    const numeros = texto.replace(/\D/g, '').slice(0, 8);
-    if (numeros.length <= 2) return numeros;
-    if (numeros.length <= 4) return `${numeros.slice(0, 2)}/${numeros.slice(2)}`;
-    return `${numeros.slice(0, 2)}/${numeros.slice(2, 4)}/${numeros.slice(4)}`;
+  // DD/MM/AAAA
+  function dataParaTexto(data: Date): string {
+    const dd = String(data.getDate()).padStart(2, '0');
+    const mm = String(data.getMonth() + 1).padStart(2, '0');
+    return `${dd}/${mm}/${data.getFullYear()}`;
+  }
+
+
+  function textoParaData(texto: string): Date {
+    const iso = converterParaISO(texto);
+    if (!iso) return new Date();
+    const [a, m, d] = iso.split('-').map(Number);
+    return new Date(a, m - 1, d);
+  }
+
+  function aoSelecionarData(event: DateTimePickerEvent, data?: Date) {
+    setMostrarPicker(false);
+    if (event.type === 'set' && data) {
+      setValidade(dataParaTexto(data));
+      setValidadeError(false);
+    }
   }
 
   function converterParaISO(data: string): string | null {
@@ -102,6 +120,10 @@ export default function ProdutoFormScreen() {
   }
 
   async function handleConfirm() {
+    if (!nome.trim()) {
+      Alert.alert('Atenção', 'Informe o nome do produto.');
+      return;
+    }
     if (!validade.trim() || validade.length < 10) {
       setValidadeError(true);
       return;
@@ -144,12 +166,59 @@ export default function ProdutoFormScreen() {
       return;
     }
 
-    // modo cadastrar / editar: ainda sem api (TODO)
-    Alert.alert(
-      'Sucesso',
-      isEdit ? 'Produto atualizado com sucesso!' : 'Produto cadastrado com sucesso!',
-      [{ text: 'OK', onPress: () => router.back() }]
-    );
+    if (isEdit) {
+      if (!params.id) {
+        Alert.alert('Erro', 'Item não informado.');
+        return;
+      }
+      setSalvando(true);
+      try {
+        await atualizarItemDespensa(Number(params.id), {
+          validade: dataISO,
+          quantidade,
+          produto: {
+            nome: nome.trim(),
+            marca,
+            categoria,
+            alergenos: allergens,
+            ingredientes_text: ingredients.join(', '),
+          },
+        });
+        Alert.alert('Sucesso', 'Produto atualizado com sucesso!', [
+          { text: 'OK', onPress: () => router.replace('/despensa') },
+        ]);
+      } catch (err: any) {
+        Alert.alert('Erro', err?.message ?? 'Não foi possível atualizar o produto.');
+      } finally {
+        setSalvando(false);
+      }
+      return;
+    }
+
+    // cadastro manual
+    setSalvando(true);
+    try {
+      await adicionarNaDespensa({
+        // se veio do scanner, mantém o código lido; senão gera um identificador próprio
+        codigo_barras: params.codigo_barras || codigoManual(),
+        nome: nome.trim(),
+        marca: marca || undefined,
+        imagem_url: imageUrl || undefined,
+        categoria: categoria || undefined,
+        alergenos: allergens || undefined,
+        ingredientes_text: ingredients.join(', ') || undefined,
+        validade: dataISO,
+        quantidade,
+        status: 'ativo',
+      });
+      Alert.alert('Produto cadastrado!', `"${nome.trim()}" foi adicionado à sua despensa.`, [
+        { text: 'Ver despensa', onPress: () => router.replace('/despensa') },
+      ]);
+    } catch (err: any) {
+      Alert.alert('Erro', err?.message ?? 'Não foi possível cadastrar o produto.');
+    } finally {
+      setSalvando(false);
+    }
   }
 
   return (
@@ -260,17 +329,24 @@ export default function ProdutoFormScreen() {
                   Data de Validade <Text style={styles.required}>*</Text>
                 </Text>
               </View>
-              <TextInput
+              <TouchableOpacity
                 style={[styles.input, validadeError && styles.inputError]}
-                placeholder="DD/MM/AAAA"
-                placeholderTextColor={COLORS.lightGray}
-                value={validade}
-                onChangeText={t => { setValidade(formatarData(t)); setValidadeError(false); }}
-                keyboardType="number-pad"
-                maxLength={10}
-              />
+                onPress={() => setMostrarPicker(true)}
+                activeOpacity={0.75}
+              >
+                <Text style={{ fontFamily: 'Roboto_400Regular', fontSize: 14, color: validade ? COLORS.black : COLORS.lightGray }}>
+                  {validade || 'Selecionar data'}
+                </Text>
+              </TouchableOpacity>
+              {mostrarPicker && (
+                <DateTimePicker
+                  value={textoParaData(validade)}
+                  mode="date"
+                  onChange={aoSelecionarData}
+                />
+              )}
               {validadeError && (
-                <Text style={styles.errorText}>Data inválida (DD/MM/AAAA)</Text>
+                <Text style={styles.errorText}>Selecione a data de validade</Text>
               )}
             </View>
           </View>

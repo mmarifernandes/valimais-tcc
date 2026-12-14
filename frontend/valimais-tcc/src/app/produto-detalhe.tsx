@@ -15,7 +15,7 @@ import { COLORS, getCategoryIcon } from '@/constants/theme';
 import { NavBar } from '@/components/navbar';
 import { Header } from '@/components/header';
 import { PageHeader } from '@/components/page-header';
-import { atualizarItemDespensa, removerItemDespensa } from '@/services/api';
+import { atualizarItemDespensa, removerItemDespensa, adicionarDaDespensaNaLista } from '@/services/api';
 
 // mapa de status
 
@@ -79,6 +79,21 @@ export default function ProdutoDetalheScreen() {
   }
 
   const { day: vDay, month: vMonth } = formatValidadeDisplay(product.validade);
+
+  async function moverParaLista() {
+    try {
+      const { jaExistia } = await adicionarDaDespensaNaLista(Number(product.id));
+      Alert.alert(
+        'Lista de compras',
+        jaExistia
+          ? `"${product.name}" já está na lista de compras.`
+          : `"${product.name}" adicionado à lista!`,
+      );
+    } catch (err) {
+      console.error('Erro ao adicionar à lista de compras:', err);
+      Alert.alert('Erro', 'Não foi possível adicionar o produto à lista.');
+    }
+  }
 
   function confirmAction(action: string, status: 'consumido' | 'descartado' | 'excluir') {
     Alert.alert(
@@ -225,7 +240,7 @@ export default function ProdutoDetalheScreen() {
           <TouchableOpacity
             style={styles.listBtn}
             activeOpacity={0.85}
-            onPress={() => Alert.alert('Lista de compras', `"${product.name}" adicionado à lista!`)}
+            onPress={moverParaLista}
           >
             <MaterialCommunityIcons name="cart-outline" size={20} color={COLORS.white} />
             <Text style={styles.listBtnText}>Mover para lista de compras</Text>

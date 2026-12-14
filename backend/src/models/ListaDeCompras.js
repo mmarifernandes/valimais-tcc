@@ -16,13 +16,22 @@ const ListaDeCompras = sequelize.define('ListaDeCompras', {
       key: 'id',
     },
   },
+  // nulo para itens digitados manualmente, sem produto cadastrado
   produto_codigo_barras: {
     type: DataTypes.TEXT,
-    allowNull: false,
+    allowNull: true,
     references: {
       model: 'produtos',
       key: 'codigo_barras',
     },
+  },
+  nome: {
+    type: DataTypes.TEXT,
+    allowNull: false,
+  },
+  observacao: {
+    type: DataTypes.TEXT,
+    allowNull: true,
   },
   quantidade: {
     type: DataTypes.INTEGER,

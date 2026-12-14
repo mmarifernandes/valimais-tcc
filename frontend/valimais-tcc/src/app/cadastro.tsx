@@ -56,7 +56,7 @@ export default function CadastroScreen() {
                     <View style={styles.headerText}>
                         <Text style={styles.title}>Crie sua conta</Text>
                         <Text style={styles.subtitle}>
-                            Lorem ipsum dolor sit amet consectetur. Enim facilisis
+                            Preencha os dados abaixo para começar a organizar sua despensa.
                         </Text>
                     </View>
 

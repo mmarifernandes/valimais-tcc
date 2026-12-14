@@ -13,7 +13,7 @@ export function StatCard({ iconName, label, value, style }: StatCardProps) {
   return (
     <View style={[styles.card, style]}>
       <MaterialCommunityIcons name={iconName as any} size={24} color={COLORS.green} style={styles.icon} />
-      <Text style={styles.label}>{label}</Text>
+      <Text style={styles.label} numberOfLines={1} ellipsizeMode="tail">{label}</Text>
       <Text style={styles.value}>{value}</Text>
     </View>
   );
